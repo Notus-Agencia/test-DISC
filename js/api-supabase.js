@@ -1449,6 +1449,12 @@
       }).then(respostaTecnica);
     }
 
+    // ---- Provas presenciais ----
+    var MSG_PROVAS_LINK = 'Sessão não encontrada ou encerrada. Confira o link com o avaliador.';
+    function provasCodigo(v) { var c = String(v == null ? '' : v).trim().toUpperCase(); return /^[A-Z0-9]{4,10}$/.test(c) ? c : ''; }
+    function provasToken(v) { var t = String(v == null ? '' : v).trim().toLowerCase(); return /^[0-9a-f]{64}$/.test(t) ? t : ''; }
+    function provasModelo(v) { var m = String(v == null ? '' : v).trim().toLowerCase(); return /^[a-z]{2,20}$/.test(m) ? m : ''; }
+
     // ---- Pesquisa de clima ----
     function tokenClimaValido(v) { var t = String(v == null ? '' : v).trim().toLowerCase(); return /^[0-9a-f]{64}$/.test(t) ? t : ''; }
     function rodadaClima(r) {
@@ -2531,6 +2537,93 @@
           .then(function (r) { return { ok: true, avaliados: numero(r.avaliados), respostas: numero(r.respostas), relatorios: numero(r.relatorios) }; });
       }),
 
+      // --- Provas presenciais (migração 20261210120000_provas_presenciais.sql) ---
+      // Candidata (sem login): código da sessão + token do aparelho. Nenhuma resposta pública traz gabarito ou nota.
+      provasSessaoPublica: seguro(function (codigo) {
+        var c = provasCodigo(codigo);
+        if (!c) throw recusa(MSG_PROVAS_LINK);
+        return rpcOk('provas_sessao_publica', { p_codigo: c });
+      }),
+      provasEntrar: seguro(function (codigo, nome, cracha) {
+        var c = provasCodigo(codigo);
+        if (!c) throw recusa(MSG_PROVAS_LINK);
+        return rpcOk('provas_entrar', { p_codigo: c, p_nome: limparTexto(nome, 120), p_cracha: limparTexto(cracha, 8) });
+      }),
+      provasEstado: seguro(function (tokenProva) { return rpcOk('provas_estado', { p_token: provasToken(tokenProva) }); }),
+      provasAbrir: seguro(function (tokenProva, modelo) {
+        return rpcOk('provas_abrir', { p_token: provasToken(tokenProva), p_modelo: provasModelo(modelo) });
+      }),
+      provasResponder: seguro(function (tokenProva, modelo, questao, resp) {
+        resp = resp || {};
+        var q = Number(questao);
+        if (!(q >= 0 && q < 100) || q % 1) throw recusa('Questão inválida.');
+        var alt = resp.alternativa == null ? null : Number(resp.alternativa);
+        var txt = resp.texto == null ? null : String(resp.texto).replace(/\r\n?/g, '\n').slice(0, 4000);
+        return rpcOk('provas_responder', { p_token: provasToken(tokenProva), p_modelo: provasModelo(modelo), p_questao: q,
+          p_alternativa: alt, p_texto: txt });
+      }),
+      provasEnviarFoto: seguro(function (tokenProva, modelo, foto) {
+        var f = String(foto || '');
+        if (f.indexOf('data:image/jpeg;base64,') !== 0 || f.length > 2000000) throw recusa('Foto inválida ou grande demais. Tire a foto de novo.');
+        return rpcOk('provas_enviar_foto', { p_token: provasToken(tokenProva), p_modelo: provasModelo(modelo), p_foto: f });
+      }),
+      provasFinalizar: seguro(function (tokenProva, modelo) {
+        return rpcOk('provas_finalizar', { p_token: provasToken(tokenProva), p_modelo: provasModelo(modelo) });
+      }),
+      // Avaliador (logado; o banco confere public.e_admin()).
+      provasModelos: seguro(function (token) {
+        return exigirSessao(token).then(function () { return rpcOk('provas_modelos_listar', {}); });
+      }),
+      provasCriarSessao: seguro(function (token, dados) {
+        exigirToken(token);
+        if (!dados || typeof dados !== 'object') throw recusa('Dados da sessão ausentes.');
+        return exigirSessao(token).then(function () { return rpcOk('provas_criar_sessao', { p_dados: dados }); });
+      }),
+      provasListarSessoes: seguro(function (token) {
+        return exigirSessao(token).then(function () { return rpcOk('provas_listar_sessoes', {}); });
+      }),
+      provasSessaoStatus: seguro(function (token, sessaoId, status) {
+        exigirToken(token);
+        var id = idValido(sessaoId);
+        if (!id) throw recusa('Sessão não encontrada.');
+        return exigirSessao(token).then(function () { return rpcOk('provas_sessao_status', { p_sessao: id, p_status: String(status || '') }); });
+      }),
+      provasExcluirSessao: seguro(function (token, sessaoId) {
+        exigirToken(token);
+        var id = idValido(sessaoId);
+        if (!id) throw recusa('Sessão não encontrada.');
+        return exigirSessao(token).then(function () { return rpcOk('provas_excluir_sessao', { p_sessao: id }); });
+      }),
+      provasPainel: seguro(function (token, sessaoId) {
+        exigirToken(token);
+        var id = idValido(sessaoId);
+        if (!id) throw recusa('Sessão não encontrada.');
+        return exigirSessao(token).then(function () { return rpcOk('provas_painel', { p_sessao: id }); });
+      }),
+      provasDetalhe: seguro(function (token, tentativaId, modelo) {
+        exigirToken(token);
+        var id = idValido(tentativaId);
+        if (!id) throw recusa('Candidata não encontrada.');
+        return exigirSessao(token).then(function () { return rpcOk('provas_detalhe', { p_tentativa: id, p_modelo: provasModelo(modelo) }); });
+      }),
+      provasAjustarNota: seguro(function (token, tentativaId, modelo, nota) {
+        exigirToken(token);
+        var id = idValido(tentativaId);
+        if (!id) throw recusa('Candidata não encontrada.');
+        var n = nota == null || nota === '' ? null : Number(String(nota).replace(',', '.'));
+        if (n !== null && !(n >= 0 && n <= 10)) throw recusa('A nota vai de 0 a 10.');
+        return exigirSessao(token).then(function () { return rpcOk('provas_ajustar_nota', { p_tentativa: id, p_modelo: provasModelo(modelo), p_nota: n }); });
+      }),
+      // Correção por IA (Edge Function "provas-corrigir", com o JWT do avaliador; sem ANTHROPIC_API_KEY: erro claro).
+      provasCorrigirIA: seguro(function (token, tentativaId, modelo) {
+        exigirToken(token);
+        var id = idValido(tentativaId);
+        if (!id) throw recusa('Candidata não encontrada.');
+        return exigirSessao(token).then(function () {
+          return invocar('provas-corrigir', { tentativaId: id, modelo: provasModelo(modelo) }, 120000);
+        });
+      }),
+
       // --- aba Conexões (só admin): banco testado aqui; o resto pela Edge Function "admin" (nunca valores de segredos) ---
       diagnosticoConexoes: seguro(function (token) {
         return exigirSessao(token).then(function (sessao) {
@@ -2667,7 +2760,10 @@
     'climaGerarRelatorio', 'climaExcluirRodada', 'climaApagarBrutas', 'climaPedirCodigo', 'climaEnvios', 'climaIdentificacao',
     'climaDesidentificar', 'climaRenovarConvite', 'climaColaboradoresDados', 'climaSalvarColaborador',
     'f360Publica', 'f360Enviar', 'f360ApagarResposta', 'f360Listar', 'f360CriarCiclo', 'f360Encerrar', 'f360Recalcular', 'f360Comentarios',
-    'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas'];
+    'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas',
+    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasEnviarFoto', 'provasFinalizar',
+    'provasModelos', 'provasCriarSessao', 'provasListarSessoes', 'provasSessaoStatus', 'provasExcluirSessao', 'provasPainel',
+    'provasDetalhe', 'provasAjustarNota', 'provasCorrigirIA'];
 
   var DISC_API_SUPABASE = {
     METODOS: METODOS,

@@ -210,9 +210,10 @@
   // conexoes: true quando o servidor tem a aba Conexões (DISC_API.diagnosticoConexoes) — sempre a última aba.
   // vagas: true quando o grupo "Vagas" (js/admin-vagas.js) está disponível — as 4 abas vêm depois de Relatórios.
   var ABAS_VAGAS = ['vg-cidades', 'vg-aviso', 'vg-operadores', 'vg-moderacao', 'vg-numeros'];
-  function abasDoPapel(papel, modoApi, vendas, conexoes, vagas) {
+  // provas: true quando a aba "Provas presenciais" (js/admin-provas.js) está disponível — vem depois do grupo Vagas.
+  function abasDoPapel(papel, modoApi, vendas, conexoes, vagas, provas) {
     if (!modoApi) return ['lista', 'comparativo', 'importar'];
-    if (papel === 'admin') return ['lista', 'processos', 'empresas', 'relatorios'].concat(vagas ? ABAS_VAGAS : []).concat(vendas ? ['vendas'] : []).concat(['usuarios', 'comparativo', 'importar']).concat(conexoes ? ['conexoes'] : []);
+    if (papel === 'admin') return ['lista', 'processos', 'empresas', 'relatorios'].concat(vagas ? ABAS_VAGAS : []).concat(provas ? ['provas'] : []).concat(vendas ? ['vendas'] : []).concat(['usuarios', 'comparativo', 'importar']).concat(conexoes ? ['conexoes'] : []);
     return [];
   }
 
@@ -2268,7 +2269,7 @@
     var a = p[0];
     if (a === 'participantes') return { aba: 'lista' };
     if (a === 'participante' && parteRota(p[1])) return { aba: 'lista', detalhe: p[1] };
-    if (ABAS_ROTA.indexOf(a) !== -1 || ABAS_VAGAS.indexOf(a) !== -1) return { aba: a };
+    if (ABAS_ROTA.indexOf(a) !== -1 || ABAS_VAGAS.indexOf(a) !== -1 || a === 'provas') return { aba: a };
     if (a === 'processos') return p[1] === 'novo' ? { aba: 'processos', tela: 'form' } : { aba: 'processos', tela: 'lista' };
     if (a === 'processo' && parteRota(p[1])) {
       if (p[2] === 'editar') return { aba: 'processos', tela: 'form', id: p[1] };
@@ -2295,7 +2296,7 @@
     r = r || {};
     var e = function (x) { return encodeURIComponent(String(x)); };
     if (r.aba === 'lista' || !r.aba) return r.detalhe ? 'participante/' + e(r.detalhe) : '';
-    if (ABAS_ROTA.indexOf(r.aba) !== -1 || ABAS_VAGAS.indexOf(r.aba) !== -1) return r.aba;
+    if (ABAS_ROTA.indexOf(r.aba) !== -1 || ABAS_VAGAS.indexOf(r.aba) !== -1 || r.aba === 'provas') return r.aba;
     if (r.aba === 'processos') {
       if (r.tela === 'form') return r.id ? 'processo/' + e(r.id) + '/editar' : 'processos/novo';
       if (r.tela === 'pagina' && r.id) return 'processo/' + e(r.id);
@@ -3491,7 +3492,7 @@
   /* ---------- Detalhe ---------- */
 
   function esconderVistas() {
-    ['vista-lista', 'vista-detalhe', 'vista-processos', 'vista-empresas', 'vista-relatorios', 'vista-vendas', 'vista-usuarios', 'vista-comparativo', 'vista-importar', 'vista-conexoes']
+    ['vista-lista', 'vista-detalhe', 'vista-processos', 'vista-empresas', 'vista-relatorios', 'vista-vendas', 'vista-usuarios', 'vista-comparativo', 'vista-importar', 'vista-conexoes', 'vista-provas']
       .concat(ABAS_VAGAS.map(function (a) { return 'vista-' + a; }))
       .forEach(function (id) { if ($(id)) $(id).hidden = true; });
   }
@@ -9551,7 +9552,19 @@
 
   /* ---------- Navegação ---------- */
 
-  function abasPermitidas() { return abasDoPapel(papel(), MODO_API, temVendas(), temConexoes(), temVagas()); }
+  function abasPermitidas() { return abasDoPapel(papel(), MODO_API, temVendas(), temConexoes(), temVagas(), temProvas()); }
+
+  // Aba "Provas presenciais" (js/admin-provas.js): só admin; no Supabase sempre; na prévia, só com ?provas=1.
+  function temProvas() {
+    var M = root.DISC_ADMIN_PROVAS;
+    if (!M || !MODO_API || papel() !== 'admin') return false;
+    var ssp = null;
+    try { ssp = root.sessionStorage; } catch (e) { ssp = null; }
+    return M.disponivel({ simulada: SIMULADA, supabase: SUPABASE, discApi: root.DISC_API, local: root.location, sessionStorage: ssp });
+  }
+  function ctxProvas() {
+    return { token: function () { return estado.token; }, avisar: avisar, confirmar: confirmar, sessaoExpirou: sessaoExpirou, simulada: SIMULADA };
+  }
 
   // Grupo "Vagas" (js/admin-vagas.js): só admin; no Supabase, depois de o versaoBanco confirmar a migração do Vagas; na prévia,
   // só com ?vagas=1 (a demonstração do DISC continua igual).
@@ -9581,6 +9594,10 @@
     marcarMenu();
     if (aba === 'conexoes') renderizarConexoes();
     if (ABAS_VAGAS.indexOf(aba) !== -1 && root.DISC_ADMIN_VAGAS) root.DISC_ADMIN_VAGAS.mostrar(aba, $('vista-' + aba), ctxVagas());
+    if (root.DISC_ADMIN_PROVAS) {
+      if (aba === 'provas') root.DISC_ADMIN_PROVAS.mostrar($('vista-provas'), ctxProvas());
+      else root.DISC_ADMIN_PROVAS.parar();
+    }
     gravarRota();
   }
   // Item do menu em destaque. O relatório da pessoa aberto a partir do detalhe continua em "Participantes".
@@ -9730,6 +9747,8 @@
         estado.bancoFaltando = resp && Array.isArray(resp.faltando) ? resp.faltando.map(String) : [];
         // Grupo Vagas: só aparece com a migração do Vagas no banco (js/admin-vagas.js).
         if (root.DISC_ADMIN_VAGAS) { root.DISC_ADMIN_VAGAS.bancoConferido(resp); if (estado.token) aplicarPapel(); }
+        // Aba Provas presenciais: só aparece se o banco tem as RPCs das provas (uma chamada só de leitura, sem nada na tela se falhar).
+        if (root.DISC_ADMIN_PROVAS && estado.token) root.DISC_ADMIN_PROVAS.conferirBanco(estado.token, function () { if (estado.token) aplicarPapel(); });
         if (!msg || !estado.token) return;
         $('faixa-banco-texto').textContent = msg;
         // O que deixa de funcionar e o que fazer (copiar a lista para quem aplica / ver em Conexões).
@@ -9782,6 +9801,8 @@
     ['vista-processos', 'vista-empresas', 'vista-relatorios', 'vista-vendas', 'vista-usuarios', 'vista-conexoes', 'vista-comparativo'].forEach(function (id) { limpar($(id)); });
     ABAS_VAGAS.forEach(function (a) { if ($('vista-' + a)) limpar($('vista-' + a)); });
     if (root.DISC_ADMIN_VAGAS) root.DISC_ADMIN_VAGAS.esquecer();
+    if ($('vista-provas')) limpar($('vista-provas'));
+    if (root.DISC_ADMIN_PROVAS) root.DISC_ADMIN_PROVAS.esquecer();
     limpar($('lista-candidatos'));
     if ($('filtro-busca')) $('filtro-busca').value = '';
     estado.aba = 'lista';

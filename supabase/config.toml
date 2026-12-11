@@ -45,3 +45,8 @@ verify_jwt = false
 # Chave de acesso do painel (digital ou rosto): confere o JWT do admin sozinha (criar, listar, tirar); entrar é público e confere a assinatura da chave.
 [functions.chave-acesso]
 verify_jwt = false
+
+# Provas presenciais: provas-corrigir corrige redação/WhatsApp com IA. Só o painel chama; a função usa o JWT de quem chamou
+# nas RPCs e o banco confere public.e_admin(). Segredo: ANTHROPIC_API_KEY (cadastrado pelo dono no painel do Supabase).
+[functions.provas-corrigir]
+verify_jwt = false
