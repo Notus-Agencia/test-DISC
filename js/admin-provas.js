@@ -74,10 +74,21 @@
     var q = /[?&]provas=1(?:&|$)/.test(String((local && local.search) || ''));
     try { if (q && ss) ss.setItem(CHAVE_PREVIA, '1'); return q || !!(ss && ss.getItem(CHAVE_PREVIA) === '1'); } catch (e) { return q; }
   }
-  // Supabase: todo admin. Prévia: só com ?provas=1.
+  // Supabase: admin, depois de conferirBanco achar as RPCs das provas no banco. Prévia: só com ?provas=1.
+  var bancoOk = null;
+  function conferirBanco(tk, depois) {
+    if (bancoOk !== null) { if (bancoOk && depois) depois(); return; }
+    var a = root.DISC_API;
+    if (!a || typeof a.provasModelos !== 'function') return;
+    bancoOk = false;
+    Promise.resolve().then(function () { return a.provasModelos(tk); }).then(function (r) {
+      bancoOk = !!(r && Array.isArray(r.modelos));
+      if (bancoOk && depois) depois();
+    }, function () { bancoOk = null; });
+  }
   function disponivel(o) {
     if (!o || !o.discApi || typeof o.discApi.provasPainel !== 'function') return false;
-    if (o.supabase) return true;
+    if (o.supabase) return bancoOk === true;
     return !!o.simulada && previaLigada(o.local, o.sessionStorage);
   }
 
@@ -117,7 +128,7 @@
   function aVista() { return est.vista && !est.vista.hidden && root.document.body.contains(est.vista); }
 
   function parar() { if (est.timer) { root.clearTimeout(est.timer); est.timer = 0; } }
-  function esquecer() { parar(); est = { vista: null, ctx: null, modelos: null, sessoes: null, sessaoId: null, painel: null, timer: 0, detalhe: null, carregando: false }; }
+  function esquecer() { parar(); bancoOk = null; est = { vista: null, ctx: null, modelos: null, sessoes: null, sessaoId: null, painel: null, timer: 0, detalhe: null, carregando: false }; }
 
   function mostrar(vista, ctx) {
     est.vista = vista; est.ctx = ctx;
@@ -423,7 +434,7 @@
     }
   }
 
-  var DISC_ADMIN_PROVAS = { mostrar: mostrar, parar: parar, esquecer: esquecer, disponivel: disponivel, previaLigada: previaLigada,
+  var DISC_ADMIN_PROVAS = { mostrar: mostrar, conferirBanco: conferirBanco, parar: parar, esquecer: esquecer, disponivel: disponivel, previaLigada: previaLigada,
     mediaDa: mediaDa, ranking: ranking, textoResultado: textoResultado, linkSessao: linkSessao, formatarNota: formatarNota, CORTE: CORTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = DISC_ADMIN_PROVAS;
   else root.DISC_ADMIN_PROVAS = DISC_ADMIN_PROVAS;
