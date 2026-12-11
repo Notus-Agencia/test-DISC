@@ -15,7 +15,7 @@
   // Catálogo (igual ao do banco) + questões fictícias de exemplo (gabarito da PRÉVIA, não o real).
   var MODELOS = [
     // Simulação: roteiro FICTÍCIO de exemplo (o real fica só no banco). Uma mensagem por vez, até 2 min por resposta.
-    { id: 'simulacao', nome: 'Simulação com paciente', tipo: 'simulacao', minutos: 16, ordem: 1,
+    { id: 'simulacao', nome: 'Simulação com paciente', tipo: 'simulacao', minutos: 20, ordem: 1,
       mensagens: [
         { cenario: 'Cenário 1 · Exemplo: paciente esperando na recepção.', texto: 'Oi, estou esperando faz tempo. Vai demorar muito?' },
         { cenario: 'Cenário 1 · Exemplo: paciente esperando na recepção.', texto: 'Já é a segunda vez que isso acontece. Assim fica difícil.' },
@@ -84,7 +84,7 @@
     var hex = opcoes.hex;
     var discPadrao = opcoes.discCodigo || '';
 
-    function vazio() { return { sessoes: [], tentativas: [], feitas: [], respostas: [], fotos: [], correcoes: [] }; }
+    function vazio() { return { sessoes: [], tentativas: [], feitas: [], respostas: [], fotos: [], correcoes: [], simMsgs: [] }; }
     function ler() {
       var e = opcoes.ler();
       if (!e || !Array.isArray(e.sessoes)) {
@@ -131,14 +131,38 @@
       });
     }
     // Simulação: {n respondidas, prazo da mensagem atual}; resposta atrasada (prazo + 15 s) vira "sem resposta" e segue.
+    // Simulação (mesma regra do banco): a 1ª mensagem de cada cenário chega na hora com o texto da etapa; as outras a
+    // paciente (IA; aqui, uma imitação) escreve, e se demorar mais de 30 s vale o texto da etapa. O relógio de 2 min de cada
+    // resposta conta a partir da chegada da mensagem. Devolve {n: respostas dadas, prazo: null se a paciente está escrevendo}.
+    function simMsgs(e) { if (!e.simMsgs) e.simMsgs = []; return e.simMsgs; }
+    function simMsg(e, tid, mid, q) {
+      return simMsgs(e).filter(function (x) { return x.tentativaId === tid && x.modeloId === mid && x.questao === q; })[0] || null;
+    }
+    function abreCenario(msgs, k) { return k === 0 || (msgs[k] || {}).cenario !== (msgs[k - 1] || {}).cenario; }
+    function simConversa(e, t, m) {
+      return simMsgs(e).filter(function (x) { return x.tentativaId === t.id && x.modeloId === m.id; })
+        .sort(function (a, b) { return a.questao - b.questao; })
+        .map(function (x) { return { cenario: m.mensagens[x.questao].cenario, texto: x.texto }; });
+    }
     function simAvancar(e, t, m) {
       var rs = e.respostas.filter(function (r) { return r.tentativaId === t.id && r.modeloId === m.id; });
       var n = rs.length;
-      var base = rs.length ? Math.max.apply(null, rs.map(function (r) { return r.em || 0; })) : feita(e, t.id, m.id).iniciadaEm;
-      var prazo = base + SEG_MENSAGEM * 1000;
-      while (n < m.mensagens.length && agora() > prazo + 15000) {
+      var ultima = rs.length ? Math.max.apply(null, rs.map(function (r) { return r.em || 0; })) : feita(e, t.id, m.id).iniciadaEm;
+      var prazo = null;
+      while (n < m.mensagens.length) {
+        var sm = simMsg(e, t.id, m.id, n);
+        if (!sm) {
+          var chegou;
+          if (abreCenario(m.mensagens, n)) chegou = ultima;
+          else if (agora() > ultima + 30000) chegou = ultima + 30000;
+          else break;
+          sm = { tentativaId: t.id, modeloId: m.id, questao: n, texto: m.mensagens[n].texto, origem: 'fixa', em: chegou };
+          simMsgs(e).push(sm);
+        }
+        prazo = sm.em + SEG_MENSAGEM * 1000;
+        if (agora() <= prazo + 15000) break;
         e.respostas.push({ tentativaId: t.id, modeloId: m.id, questao: n, alternativa: null, texto: '(sem resposta: o tempo da mensagem acabou)', em: prazo });
-        n++; prazo += SEG_MENSAGEM * 1000;
+        ultima = prazo; n++; prazo = null;
       }
       return { n: n, prazo: prazo };
     }
@@ -232,8 +256,9 @@
           var sa = simAvancar(e, t, m);
           opcoes.gravar(e);
           e.respostas.forEach(function (r) { if (r.tentativaId === t.id && r.modeloId === m.id && r.texto != null) textos[String(r.questao)] = r.texto; });
-          p.mensagens = m.mensagens.slice(0, Math.min(sa.n + 1, m.mensagens.length));
-          p.restanteMensagem = sa.n < m.mensagens.length ? restante(sa.prazo) : null;
+          p.mensagens = simConversa(e, t, m);
+          p.restanteMensagem = sa.prazo != null ? restante(sa.prazo) : null;
+          p.pendente = sa.n < m.mensagens.length && sa.prazo == null;
         }
         p.discCodigo = m.tipo === 'disc' ? s.discCodigo : null;
         p.questoesLista = (m.questoes || []).map(function (q) { return { enunciado: q[0], alternativas: q[1].slice() }; });
@@ -252,13 +277,17 @@
           var sa = simAvancar(e, t, m);
           if (q < sa.n) { opcoes.gravar(e); return erro('Esta mensagem já foi respondida.', { jaRespondida: true }); }
           if (q > sa.n) { opcoes.gravar(e); return erro('Responda a mensagem atual primeiro.'); }
-          if (c.texto != null && String(c.texto).length > 2000) return erro('Resposta grande demais (até 2.000 letras).');
+          if (sa.prazo == null) { opcoes.gravar(e); return erro('A paciente ainda está digitando. Aguarde a mensagem.', { pendente: true }); }
+          if (c.texto != null && String(c.texto).length > 600) return erro('Resposta grande demais (até 600 letras).');
           var txt = String(c.texto == null ? '' : c.texto);
           e.respostas.push({ tentativaId: t.id, modeloId: m.id, questao: q, alternativa: null, texto: txt.trim() ? txt : '(sem resposta)', em: agora() });
-          t.ultimoEm = agora(); opcoes.gravar(e);
-          var temProx = q + 1 < m.mensagens.length;
-          return { ok: true, restante: restante(feita(e, t.id, m.id).prazo), proxima: temProx ? m.mensagens[q + 1] : null,
-            restanteMensagem: temProx ? SEG_MENSAGEM : null };
+          t.ultimoEm = agora();
+          var sb = simAvancar(e, t, m);
+          var prox = simMsg(e, t.id, m.id, q + 1);
+          opcoes.gravar(e);
+          return { ok: true, restante: restante(feita(e, t.id, m.id).prazo),
+            proxima: prox ? { cenario: m.mensagens[q + 1].cenario, texto: prox.texto } : null,
+            restanteMensagem: sb.prazo != null ? restante(sb.prazo) : null, pendente: sb.n < m.mensagens.length && sb.prazo == null };
         }
         if (m.tipo === 'julgamento') {
           if (!(q >= 0 && q < m.questoes.length) || q % 1) return erro('Questão inválida.');
@@ -287,6 +316,30 @@
         if (m.tipo === 'objetiva') r.alternativa = c.alternativa; else r.texto = c.texto;
         t.ultimoEm = agora(); opcoes.gravar(e);
         return { ok: true, restante: restante(feita(e, t.id, m.id).prazo) };
+      },
+      // Imitação da Edge Function provas-paciente: reage ao tom da resposta e segue a etapa (texto fictício da prévia).
+      'provas.paciente': function (e, c) {
+        var t = tentativa(e, c.tokenProva);
+        var b = podeResponder(e, t, c.modelo);
+        if (b) return b;
+        var m = modelo(c.modelo);
+        if (m.tipo !== 'simulacao') return erro('Esta prova não tem paciente.');
+        var q = c.questao;
+        if (!(q >= 0 && q < m.mensagens.length) || q % 1) return erro('Mensagem inválida.');
+        var sa = simAvancar(e, t, m);
+        var pronta = simMsg(e, t.id, m.id, q);
+        if (!pronta) {
+          if (q !== sa.n) { opcoes.gravar(e); return erro('Mensagem fora de ordem.'); }
+          var ant = resposta(e, t.id, m.id, q - 1);
+          var acolheu = ant && /desculp|entendo|lamento|sinto muito|compreendo/i.test(String(ant.texto || ''));
+          pronta = { tentativaId: t.id, modeloId: m.id, questao: q, origem: 'ia', em: agora(),
+            texto: (acolheu ? 'Tá, obrigada por responder. ' : 'Você nem respondeu o que eu perguntei. ') + m.mensagens[q].texto };
+          simMsgs(e).push(pronta);
+          sa = simAvancar(e, t, m);
+        }
+        opcoes.gravar(e);
+        return { ok: true, mensagem: { cenario: m.mensagens[q].cenario, texto: pronta.texto },
+          restanteMensagem: q === sa.n && sa.prazo != null ? restante(sa.prazo) : null };
       },
       'provas.foto': function (e, c) {
         var t = tentativa(e, c.tokenProva);
@@ -403,7 +456,10 @@
         var textos = {};
         e.respostas.forEach(function (r) { if (r.tentativaId === t.id && r.modeloId === m.id && r.texto != null) textos[String(r.questao)] = r.texto; });
         var foto = e.fotos.filter(function (x) { return x.tentativaId === t.id && x.modeloId === m.id; })[0];
-        return { ok: true, tentativa: { id: t.id, nome: t.nome, cracha: t.cracha }, modelo: modeloCompleto(m),
+        var conversa = m.tipo === 'simulacao' ? simMsgs(e).filter(function (x) { return x.tentativaId === t.id && x.modeloId === m.id; })
+          .sort(function (a, b) { return a.questao - b.questao; })
+          .map(function (x) { return { questao: x.questao, cenario: m.mensagens[x.questao].cenario, texto: x.texto, origem: x.origem }; }) : null;
+        return { ok: true, tentativa: { id: t.id, nome: t.nome, cracha: t.cracha }, modelo: modeloCompleto(m), conversa: conversa,
           feita: f ? feitaJson(e, f) : null,
           questoes: (m.questoes || []).map(function (q, i) {
             var r = resposta(e, t.id, m.id, i);

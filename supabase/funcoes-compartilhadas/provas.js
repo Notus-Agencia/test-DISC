@@ -12,7 +12,7 @@ import { erro, MSG_SESSAO, MSG_ERRO_INTERNO } from './regras.js';
 export const PROVAS_MODELO_IA = 'claude-sonnet-5-5';
 export const PROVAS_MSG_SEM_CHAVE = 'Chave da IA não cadastrada. Cadastre o segredo ANTHROPIC_API_KEY nas Edge Functions do Supabase.';
 export const PROVAS_MSG_IA_FALHOU = 'A IA não conseguiu corrigir agora. Tente de novo em instantes.';
-const URL_ANTHROPIC = 'https://api.anthropic.com/v1/messages';
+export const URL_ANTHROPIC = 'https://api.anthropic.com/v1/messages';
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const PROVAS_REGRA = 'Você corrige provas de um processo seletivo para atendente/recepcionista de clínica de estética. ' +
@@ -58,17 +58,20 @@ export function montarPedidoIA(det) {
     const msgs = Array.isArray(m.mensagens) ? m.mensagens : [];
     const textos = (det && det.textos) || {};
     if (!msgs.some((_, k) => String(textos[k] || '').trim())) throw new Error('A conversa da simulação ainda está vazia.');
+    // A paciente é uma IA que reage às respostas: vale o que ela de fato escreveu (det.conversa); sem isso, o texto da etapa.
+    const falas = {};
+    (Array.isArray(det.conversa) ? det.conversa : []).forEach((c) => { if (c && c.questao != null) falas[c.questao] = String(c.texto || ''); });
     let cenario = '';
     const corpo = msgs.map((msg, k) => {
       const c = msg && typeof msg === 'object' ? String(msg.cenario || '') : '';
-      const t = msg && typeof msg === 'object' ? String(msg.texto || '') : String(msg);
+      const t = falas[k] != null ? falas[k] : (msg && typeof msg === 'object' ? String(msg.texto || '') : String(msg));
       const cab = c && c !== cenario ? (cenario = c, '\n### ' + c + '\n') : '';
       return cab + 'Paciente: ' + t + '\nCandidata: <<<' + (String(textos[k] || '').trim() || '(em branco)') + '>>>';
     }).join('\n');
     return {
       system: PROVAS_REGRA,
-      content: [{ type: 'text', text: 'Prova: simulação de conversa no WhatsApp da clínica (roteiro fixo, igual para todas; a paciente ' +
-        'fica mais difícil a cada mensagem; cada resposta tinha até 2 minutos e colar texto estava bloqueado).\n' + corpo +
+      content: [{ type: 'text', text: 'Prova: simulação de conversa no WhatsApp da clínica (a paciente é interpretada por IA, passa pelas mesmas ' +
+        'etapas com todas as candidatas e fica mais difícil a cada mensagem; cada resposta tinha até 2 minutos e colar texto estava bloqueado).\n' + corpo +
         '\n\nCritérios (nota de 0 a 10 cada): ' + criterios.join('; ') + '.\n' +
         'Como avaliar: Calma e autocontrole = não revida, não se defende, mantém o tom mesmo com grosseria. ' +
         'Empatia e acolhimento = reconhece o sentimento da paciente. ' +
@@ -144,7 +147,7 @@ export async function corrigirComIA(base, auth, corpo) {
 }
 
 // CORS: só o site (SITE_URL) e localhost — o painel é a única origem que chama.
-function provasCors(req, env) {
+export function provasCors(req, env) {
   const origem = req.headers.get('origin') || '';
   const h = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -157,7 +160,7 @@ function provasCors(req, env) {
   if (origem && (origem === site || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origem))) h['Access-Control-Allow-Origin'] = origem;
   return h;
 }
-function provasJson(obj, status, extras) {
+export function provasJson(obj, status, extras) {
   return new Response(JSON.stringify(obj), {
     status: status || 200,
     headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, extras || {})

@@ -405,13 +405,19 @@
         ]);
       })));
     } else if (tipo === 'simulacao') {
+      // Vale o que a paciente (IA) de fato escreveu; mensagem que ainda não chegou não aparece.
       var cen = '';
+      var falas = {};
+      (d.conversa || []).forEach(function (c) { falas[c.questao] = c; });
       d.modelo.mensagens.forEach(function (msg, k) {
+        var fala = falas[k];
+        if (!fala) return;
         var c = msg && typeof msg === 'object' ? msg.cenario : '';
         if (c && c !== cen) { cen = c; corpo.appendChild(el('p', { classe: 'ap-tema', texto: c })); }
-        corpo.appendChild(el('div', { classe: 'ap-wpp' }, [el('p', { classe: 'ap-balao', texto: 'Paciente: ' + (msg && typeof msg === 'object' ? msg.texto : msg) }),
-          el('p', { classe: 'ap-resposta', texto: d.textos[String(k)] != null ? d.textos[String(k)] : '(ainda não chegou)' })]));
+        corpo.appendChild(el('div', { classe: 'ap-wpp' }, [el('p', { classe: 'ap-balao', texto: 'Paciente' + (fala.origem === 'ia' ? '' : ' (texto da etapa)') + ': ' + fala.texto }),
+          el('p', { classe: 'ap-resposta', texto: d.textos[String(k)] != null ? d.textos[String(k)] : '(ainda não respondeu)' })]));
       });
+      if (!(d.conversa || []).length) corpo.appendChild(el('p', { classe: 'ap-resposta', texto: '(a conversa ainda não começou)' }));
     } else if (tipo === 'aberta') {
       d.modelo.mensagens.forEach(function (msg, k) {
         corpo.appendChild(el('div', { classe: 'ap-wpp' }, [el('p', { classe: 'ap-balao', texto: 'Paciente: ' + msg }),

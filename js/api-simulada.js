@@ -5029,6 +5029,9 @@
         return chamar({ acao: 'provas.responder', tokenProva: String(tokenProva || ''), modelo: String(modelo || ''), questao: Number(questao),
           alternativa: resp.alternativa == null ? null : Number(resp.alternativa), texto: resp.texto == null ? null : String(resp.texto) });
       }),
+      provasPaciente: seguro(function (tokenProva, modelo, questao) {
+        return chamar({ acao: 'provas.paciente', tokenProva: String(tokenProva || ''), modelo: String(modelo || ''), questao: Number(questao) });
+      }),
       provasEnviarFoto: seguro(function (tokenProva, modelo, foto) {
         return chamar({ acao: 'provas.foto', tokenProva: String(tokenProva || ''), modelo: String(modelo || ''), foto: String(foto || '') });
       }),
@@ -5067,7 +5070,7 @@
     'climaDesidentificar', 'climaRenovarConvite', 'climaColaboradoresDados', 'climaSalvarColaborador',
     'f360Publica', 'f360Enviar', 'f360ApagarResposta', 'f360Listar', 'f360CriarCiclo', 'f360Encerrar', 'f360Recalcular', 'f360Comentarios',
     'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas',
-    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasEnviarFoto', 'provasFinalizar',
+    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasPaciente', 'provasEnviarFoto', 'provasFinalizar',
     'provasModelos', 'provasCriarSessao', 'provasListarSessoes', 'provasSessaoStatus', 'provasExcluirSessao', 'provasPainel',
     'provasDetalhe', 'provasAjustarNota', 'provasCorrigirIA'];
 
