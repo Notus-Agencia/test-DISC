@@ -41,8 +41,8 @@ test('CSP: a URL de cada backend em js/config.js está liberada no connect-src',
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'js', 'config.js'), 'utf8');
   for (const nome of ['index.html', 'admin.html']) {
     const csp = politica(fs.readFileSync(path.join(__dirname, '..', nome), 'utf8'));
-    const sup = /SUPABASE_URL: '(https:\/\/[a-z0-9]+)\.supabase\.co'/.exec(cfg);
-    assert.ok(sup && csp['connect-src'].includes('https://*.supabase.co'), nome);
+    const sup = /SUPABASE_URL: '(https:\/\/[^']+)'/.exec(cfg);
+    assert.ok(sup && (csp['connect-src'].includes(sup[1]) || (/\.supabase\.co$/.test(sup[1]) && csp['connect-src'].includes('https://*.supabase.co'))), nome);
     if (/API_URL: 'https:\/\/script\.google\.com/.test(cfg)) assert.ok(csp['connect-src'].includes('https://script.google.com'), nome);
   }
 });

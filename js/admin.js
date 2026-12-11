@@ -2075,7 +2075,7 @@
         'Settings → Payment method domains → Add domain → ' + (pag.stripeDominio || 'disc.gestaosemcaos.com.br') + ' (o Apple Pay exige).',
         'Developers → API keys: copie a chave publicável (pk_…) e crie uma chave RESTRITA (Create restricted key) com PaymentIntents: Write, PaymentMethods: Read, Balance: Read e Payment method domains: Read. Comece pelas de teste.', PASSO_SECRETS,
         'Name: STRIPE_SECRET_KEY — Value: a chave restrita (rk_…). Name: STRIPE_PUBLISHABLE_KEY — Value: a publicável. Name: PAGAMENTO_PROVEDOR — Value: stripe.',
-        'Developers → Webhooks → Add endpoint → URL https://tevpqngqzxcswmticjnr.supabase.co/functions/v1/stripe-webhook, eventos payment_intent.succeeded, payment_intent.payment_failed, charge.refunded e charge.dispute.created → copie o Signing secret (whsec_…) para o segredo STRIPE_WEBHOOK_SECRET.',
+        'Developers → Webhooks → Add endpoint → URL https://api.gestaosemcaos.com.br/functions/v1/stripe-webhook, eventos payment_intent.succeeded, payment_intent.payment_failed, charge.refunded e charge.dispute.created → copie o Signing secret (whsec_…) para o segredo STRIPE_WEBHOOK_SECRET.',
         PASSO_TESTAR];
       if (!sg.STRIPE_SECRET_KEY) { c.status = 'nao_configurado'; c.passos = passos; }
       else if (!sg.STRIPE_PUBLISHABLE_KEY) { c.status = 'erro'; c.erro = 'Falta a chave publicável (STRIPE_PUBLISHABLE_KEY): sem ela o site não mostra o pagamento.'; c.passos = passos; }

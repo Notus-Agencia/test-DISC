@@ -245,7 +245,7 @@ test('instalar: só com BACKEND "supabase" e URL/chave; troca os métodos no mes
 test('config.js: site em produção usa o Supabase do projeto, só com a chave pública', () => {
   const cfg = require('../js/config.js');
   assert.equal(cfg.BACKEND, 'supabase');
-  assert.match(cfg.SUPABASE_URL, /^https:\/\/[a-z0-9]{20}\.supabase\.co$/);
+  assert.equal(cfg.SUPABASE_URL, 'https://api.gestaosemcaos.com.br'); // banco na VPS (Fase 4, 11/12/2026)
   assert.match(cfg.SUPABASE_ANON_KEY, /^(sb_publishable_|eyJ)/, 'só a chave pública pode ficar no site');
   assert.doesNotMatch(cfg.SUPABASE_ANON_KEY, /^sb_secret_/);
   assert.equal(cfg.API_URL, cfg.SUPABASE_URL);
