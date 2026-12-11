@@ -88,7 +88,7 @@ test('ganchos no painel: abasDoPapel com o 5º argumento põe as 5 abas depois d
     assert.match(html, new RegExp('<div id="vista-' + a + '" class="vista nao-imprimir" hidden></div>'));
   }
   const grupos = [...html.matchAll(/data-grupo="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(grupos, ['selecao', 'empresas', 'vagas', 'vendas', 'config'], 'Vagas entre Empresas e Vendas (VAGAS-TELAS §5)');
+  assert.deepEqual(grupos, ['selecao', 'empresas', 'vagas', 'provas', 'vendas', 'config'], 'Vagas entre Empresas e Vendas (VAGAS-TELAS §5); Provas presenciais logo depois');
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(scripts[scripts.indexOf('js/admin.js') - 1], 'js/admin-vagas.js');
   assert.match(html, /<link rel="stylesheet" href="assets\/admin-vagas\.css">/);

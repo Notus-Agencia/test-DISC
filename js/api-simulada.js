@@ -143,7 +143,8 @@
     f360Respostas: 'disc_simulada_f360_respostas',
     f360Comentarios: 'disc_simulada_f360_comentarios',
     f360Vinculos: 'disc_simulada_f360_vinculos',
-    sementeF360: 'disc_simulada_semente_f360'
+    sementeF360: 'disc_simulada_semente_f360',
+    provas: 'disc_simulada_provas'                       // Provas presenciais (js/provas-simulada.js; questões FICTÍCIAS)
   };
   var CHAVE_ADMIN = 'previa';
   var LATENCIA_MS = 400;
@@ -2580,7 +2581,7 @@
       var acao = corpo.acao;
       var limite = acao === 'relatorioModelo.salvar' ? LIMITE_CORPO_MODELO
         : (acao === 'relatorio.salvar' ? LIMITE_CORPO_RELATORIO
-          : (ACOES_CORPO_FOTO.indexOf(acao) >= 0 ? LIMITE_CORPO_FOTO : LIMITE_CORPO));
+          : (ACOES_CORPO_FOTO.indexOf(acao) >= 0 ? LIMITE_CORPO_FOTO : (acao === 'provas.foto' ? 2001000 : LIMITE_CORPO)));
       if (tamanho > limite) return erro('Requisição grande demais.');
       garantirSemente();
       if (acao === 'enviar') return acaoEnviar(corpo.payload);
@@ -2606,12 +2607,37 @@
       if (acao === 'f360.publica') return acaoF360Publica(corpo.tokenF360);
       if (acao === 'f360.enviar') return acaoF360Enviar(corpo.tokenF360, corpo.respostas);
       if (acao === 'f360.apagarResposta') return acaoF360ApagarResposta(corpo.tokenF360);
+      if (typeof acao === 'string' && acao.indexOf('provas.') === 0) return acaoProvas(acao, corpo);
       if (typeof acao !== 'string' || !Object.prototype.hasOwnProperty.call(ACOES_COM_SESSAO, acao)) return erro('Ação desconhecida.');
       var sessao = validarSessao(corpo.token);
       if (!sessao.ok) return sessao;
       var regra = ACOES_COM_SESSAO[acao];
       if (regra.soAdmin && sessao.usuario.papel !== 'admin') return erro(MSG_SEM_PERMISSAO);
       return regra.fn(sessao.usuario, corpo, sessao.token);
+    }
+
+    /* ----- Provas presenciais: como a migração 20261210120000_provas_presenciais.sql (motor em js/provas-simulada.js) ----- */
+    var motorProvasCache = null;
+    function motorProvas() {
+      if (motorProvasCache) return motorProvasCache;
+      var M = opcoes.provas || exigirModulo('DISC_PROVAS_SIM', './provas-simulada.js');
+      motorProvasCache = M.criarMotor({
+        ler: function () { return lerChave(CHAVES.provas, null); },
+        gravar: function (e) { gravarChave(CHAVES.provas, e); },
+        agora: agora,
+        hex: hexAleatorio,
+        discCodigo: PREVIA.processo.codigo
+      });
+      return motorProvasCache;
+    }
+    function acaoProvas(acao, corpo) {
+      var M = motorProvas();
+      if (M.ACOES_PUBLICAS.indexOf(acao) >= 0) return M.publico(acao, corpo);
+      if (M.ACOES_ADMIN.indexOf(acao) < 0) return erro('Ação desconhecida.');
+      var sessao = validarSessao(corpo.token);
+      if (!sessao.ok) return sessao;
+      if (sessao.usuario.papel !== 'admin') return erro(MSG_SEM_PERMISSAO);
+      return M.admin(acao, corpo, sessao.usuario);
     }
 
     /* ----- Pesquisa de Clima da Equipe: como a migração 20261017120000_clima.sql (regras e mensagens) ----- */
@@ -4603,7 +4629,8 @@
         ? carregarScript('clima.js', 'DISC_CLIMA') : null;
       var f360 = (String(acao || '').indexOf('f360.') === 0 || (comSemente && !lerChave(CHAVES.sementeF360, null))) && !opcoes.f360
         ? carregarScript('feedback360.js', 'DISC_F360') : null;
-      return Promise.all([clima, f360, prepararMotor(acao)]);
+      var provas = String(acao || '').indexOf('provas.') === 0 && !opcoes.provas ? carregarScript('provas-simulada.js', 'DISC_PROVAS_SIM') : null;
+      return Promise.all([clima, f360, provas, prepararMotor(acao)]);
     }
     function prepararMotor(acao) {
       var semearExemplo = comSemente && !lerChave(CHAVES.sementeRelatorio, null); // a semente usa a fixture
@@ -4989,7 +5016,34 @@
         return comSessao('f360.consolidado', token, { cicloId: id, opcoes: opcoes || {} });
       }),
       f360ExcluirCiclo: seguro(function (token, id) { exigirToken(token); exigir(id, 'Ciclo não informado.'); return comSessao('f360.excluir', token, { cicloId: id }); }),
-      f360ApagarBrutas: seguro(function (token, opcoes) { return comSessao('f360.apagarBrutas', token, { opcoes: opcoes || {} }); })
+      f360ApagarBrutas: seguro(function (token, opcoes) { return comSessao('f360.apagarBrutas', token, { opcoes: opcoes || {} }); }),
+      // --- Provas presenciais (mesmo contrato do js/api-supabase.js) ---
+      provasSessaoPublica: seguro(function (codigo) { return chamar({ acao: 'provas.sessao', codigo: String(codigo || '') }); }),
+      provasEntrar: seguro(function (codigo, nome, cracha) {
+        return chamar({ acao: 'provas.entrar', codigo: String(codigo || ''), nome: String(nome || ''), cracha: String(cracha == null ? '' : cracha) });
+      }),
+      provasEstado: seguro(function (tokenProva) { return chamar({ acao: 'provas.estado', tokenProva: String(tokenProva || '') }); }),
+      provasAbrir: seguro(function (tokenProva, modelo) { return chamar({ acao: 'provas.abrir', tokenProva: String(tokenProva || ''), modelo: String(modelo || '') }); }),
+      provasResponder: seguro(function (tokenProva, modelo, questao, resp) {
+        resp = resp || {};
+        return chamar({ acao: 'provas.responder', tokenProva: String(tokenProva || ''), modelo: String(modelo || ''), questao: Number(questao),
+          alternativa: resp.alternativa == null ? null : Number(resp.alternativa), texto: resp.texto == null ? null : String(resp.texto) });
+      }),
+      provasEnviarFoto: seguro(function (tokenProva, modelo, foto) {
+        return chamar({ acao: 'provas.foto', tokenProva: String(tokenProva || ''), modelo: String(modelo || ''), foto: String(foto || '') });
+      }),
+      provasFinalizar: seguro(function (tokenProva, modelo) { return chamar({ acao: 'provas.finalizar', tokenProva: String(tokenProva || ''), modelo: String(modelo || '') }); }),
+      provasModelos: seguro(function (token) { return comSessao('provas.modelos', token); }),
+      provasCriarSessao: seguro(function (token, dados) { return comSessao('provas.criarSessao', token, { dados: dados || {} }); }),
+      provasListarSessoes: seguro(function (token) { return comSessao('provas.sessoes', token); }),
+      provasSessaoStatus: seguro(function (token, sessaoId, status) { return comSessao('provas.sessaoStatus', token, { sessaoId: String(sessaoId || ''), status: String(status || '') }); }),
+      provasExcluirSessao: seguro(function (token, sessaoId) { return comSessao('provas.excluirSessao', token, { sessaoId: String(sessaoId || '') }); }),
+      provasPainel: seguro(function (token, sessaoId) { return comSessao('provas.painel', token, { sessaoId: String(sessaoId || '') }); }),
+      provasDetalhe: seguro(function (token, tentativaId, modelo) { return comSessao('provas.detalhe', token, { tentativaId: String(tentativaId || ''), modelo: String(modelo || '') }); }),
+      provasAjustarNota: seguro(function (token, tentativaId, modelo, nota) {
+        return comSessao('provas.ajustarNota', token, { tentativaId: String(tentativaId || ''), modelo: String(modelo || ''), nota: nota == null || nota === '' ? null : Number(nota) });
+      }),
+      provasCorrigirIA: seguro(function (token, tentativaId, modelo) { return comSessao('provas.corrigirIA', token, { tentativaId: String(tentativaId || ''), modelo: String(modelo || '') }); })
     };
   }
 
@@ -5012,7 +5066,10 @@
     'climaGerarRelatorio', 'climaExcluirRodada', 'climaApagarBrutas', 'climaPedirCodigo', 'climaEnvios', 'climaIdentificacao',
     'climaDesidentificar', 'climaRenovarConvite', 'climaColaboradoresDados', 'climaSalvarColaborador',
     'f360Publica', 'f360Enviar', 'f360ApagarResposta', 'f360Listar', 'f360CriarCiclo', 'f360Encerrar', 'f360Recalcular', 'f360Comentarios',
-    'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas'];
+    'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas',
+    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasEnviarFoto', 'provasFinalizar',
+    'provasModelos', 'provasCriarSessao', 'provasListarSessoes', 'provasSessaoStatus', 'provasExcluirSessao', 'provasPainel',
+    'provasDetalhe', 'provasAjustarNota', 'provasCorrigirIA'];
 
   // Liga no lugar do DISC_API real quando CONFIG.API_URL === 'simulada' (o objeto continua o mesmo).
   function instalar(alvo, cfg, opcoes) {

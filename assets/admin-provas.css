@@ -1,0 +1,57 @@
+/*
+ * Painel: aba "Provas presenciais" (js/admin-provas.js). Só composição; cores e fontes pelos tokens de assets/notus.css.
+ */
+#vista-provas .titulo-secao { font-size: var(--t-indicador); font-weight: 600; margin: 0 0 10px; }
+#vista-provas .subtitulo { margin: 4px 0 0; }
+.ap-colunas { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 18px; }
+.ap-colunas--foto { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); margin-top: 12px; }
+@media (max-width: 900px) { .ap-colunas, .ap-colunas--foto { grid-template-columns: minmax(0, 1fr); } }
+.ap-form { display: grid; gap: 12px; }
+.ap-provas { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ap-lista { display: grid; gap: 10px; }
+.ap-sessao { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; width: 100%; text-align: left; font: inherit; color: var(--tinta); border: 1px solid var(--linha); cursor: pointer; }
+.ap-sessao:hover { border-color: rgba(243, 68, 5, .45); }
+.ap-sessao__nome { display: grid; gap: 2px; }
+.ap-sessao__nome small, .ap-sessao__n { color: var(--suave); font-size: var(--t-rotulo); }
+.ap-topo { display: grid; gap: 2px; }
+.ap-topo .botao--link { justify-self: start; padding-left: 0; }
+.ap-qrbox { display: grid; gap: 12px; justify-items: center; text-align: center; }
+.ap-qr { width: 100%; max-width: 280px; height: auto; }
+.ap-link { font-size: var(--t-rotulo); word-break: break-all; color: var(--medio); margin: 0; }
+.ap-qrbox .acoes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.ap-direita { display: grid; gap: 20px; }
+.ap-titulo-linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.ap-titulo-linha .titulo-secao { margin: 0; }
+.ap-tabela { overflow-x: auto; }
+.ap-tabela table { width: 100%; border-collapse: collapse; font-size: var(--t-rotulo); }
+.ap-tabela th, .ap-tabela td { padding: 8px 6px; border-top: 1px solid var(--linha); text-align: left; vertical-align: middle; }
+.ap-tabela th { border-top: 0; color: var(--suave); font-weight: 600; font-size: var(--t-eixo); }
+.ap-tabela .num { text-align: center; white-space: nowrap; }
+.ap-celula { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 8px; padding: 2px 6px; cursor: pointer; }
+.ap-celula:hover { border-color: var(--linha); background: var(--nevoa); }
+.ap-vazio { color: var(--suave); }
+.ap-ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: rk; }
+.ap-ranking li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--nevoa); }
+.ap-ranking li.ap-passou { background: var(--ok-fundo); }
+.ap-ranking li small { color: var(--suave); font-size: var(--t-eixo); }
+.ap-ranking li.ap-corte { display: block; background: none; padding: 2px 0; border-top: 2px dashed var(--notus); color: var(--notus-forte); font-size: var(--t-eixo); font-weight: 600; border-radius: 0; }
+.ap-janela-fundo { position: fixed; inset: 0; z-index: 60; background: rgba(19, 40, 63, .45); display: grid; place-items: start center; overflow-y: auto; padding: 32px 16px; }
+.ap-janela { width: min(1000px, 100%); }
+.ap-placar { font-weight: 600; margin: 8px 0; }
+.ap-questoes { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+.ap-questoes p { margin: 0; }
+.ap-questoes small { font-size: var(--t-rotulo); }
+.ap-q--certa small { color: var(--ok); }
+.ap-q--errada small { color: var(--erro); }
+.ap-q--branco small { color: var(--suave); }
+.ap-wpp { margin: 10px 0; }
+.ap-balao { margin: 0 0 6px; padding: 8px 12px; border-radius: 12px; background: var(--nevoa); }
+.ap-resposta { margin: 0; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--linha); white-space: pre-wrap; }
+.ap-tema { padding: 10px 12px; border-radius: 12px; background: var(--nevoa); }
+.ap-foto { width: 100%; border-radius: 12px; border: 1px solid var(--linha); background: #fff; }
+.ap-correcao { display: grid; gap: 10px; align-content: start; }
+.ap-correcao .acoes, .ap-ajuste .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.ap-ia ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.ap-transcricao { white-space: pre-wrap; font-size: var(--t-rotulo); }
+.ap-ajuste { border-top: 1px solid var(--linha); padding-top: 10px; display: grid; gap: 8px; }
+.ap-ajuste .entrada { max-width: 140px; }

@@ -388,6 +388,23 @@
     f360GerarConsolidado: soSupabase,
     f360ExcluirCiclo: soSupabase,
     f360ApagarBrutas: soSupabase,
+    // Provas presenciais (só no Supabase e na prévia; contrato em js/api-supabase.js).
+    provasSessaoPublica: soSupabase,
+    provasEntrar: soSupabase,
+    provasEstado: soSupabase,
+    provasAbrir: soSupabase,
+    provasResponder: soSupabase,
+    provasEnviarFoto: soSupabase,
+    provasFinalizar: soSupabase,
+    provasModelos: soSupabase,
+    provasCriarSessao: soSupabase,
+    provasListarSessoes: soSupabase,
+    provasSessaoStatus: soSupabase,
+    provasExcluirSessao: soSupabase,
+    provasPainel: soSupabase,
+    provasDetalhe: soSupabase,
+    provasAjustarNota: soSupabase,
+    provasCorrigirIA: soSupabase,
 
     // --- pública: página do relatório para o contratante ---
     relatorioPublico: seguro(function (relatorioToken) {
@@ -416,7 +433,10 @@
     'climaGerarRelatorio', 'climaExcluirRodada', 'climaApagarBrutas', 'climaPedirCodigo', 'climaEnvios', 'climaIdentificacao',
     'climaDesidentificar', 'climaRenovarConvite', 'climaColaboradoresDados', 'climaSalvarColaborador',
     'f360Publica', 'f360Enviar', 'f360ApagarResposta', 'f360Listar', 'f360CriarCiclo', 'f360Encerrar', 'f360Recalcular', 'f360Comentarios',
-    'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas'];
+    'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas',
+    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasEnviarFoto', 'provasFinalizar',
+    'provasModelos', 'provasCriarSessao', 'provasListarSessoes', 'provasSessaoStatus', 'provasExcluirSessao', 'provasPainel',
+    'provasDetalhe', 'provasAjustarNota', 'provasCorrigirIA'];
 
   if (typeof module !== 'undefined' && module.exports) module.exports = DISC_API;
   else root.DISC_API = DISC_API;

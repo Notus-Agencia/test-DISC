@@ -1,0 +1,90 @@
+/*
+ * Provas presenciais — tela da candidata (provas.html), celular primeiro.
+ * Camada sobre assets/notus.css e assets/styles.css: só a composição desta tela. Cores e fontes só pelos tokens
+ * (laranja #F34405 = var(--notus), azul-escuro #13283F = var(--tinta)). Uma questão por tela, alternativas como botões largos.
+ */
+
+.provas-caixa { max-width: 560px; margin: 0 auto; }
+.provas-sobre { margin: 0 0 4px; font-size: var(--t-rotulo); color: var(--suave); }
+.provas-form { display: grid; gap: 14px; margin-top: 18px; }
+.provas-erro { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: var(--erro-fundo); color: var(--erro); font-size: var(--t-rotulo); }
+.provas-grande { font-size: 44px; line-height: 1; margin: 12px 0 4px; color: var(--ok); }
+
+/* Barra de progresso */
+.provas-barra { height: 6px; border-radius: 3px; background: var(--trilho, var(--linha)); overflow: hidden; margin: 10px 0 16px; }
+.provas-barra i { display: block; height: 100%; background: var(--notus); transition: width .25s; }
+
+/* Lista de provas */
+.provas-lista { display: grid; gap: 10px; }
+.provas-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 14px; text-align: left;
+  font: inherit; color: var(--tinta); background: var(--branco); border: 1px solid var(--linha); border-radius: 16px; cursor: pointer;
+}
+.provas-item:hover:not(:disabled) { border-color: rgba(243, 68, 5, .45); }
+.provas-item:disabled { cursor: default; opacity: .75; }
+.provas-item__num {
+  flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+  font-weight: 700; background: var(--nevoa); color: var(--tinta);
+}
+.provas-item--feita .provas-item__num { background: var(--ok); color: #fff; }
+.provas-item--andamento .provas-item__num { background: var(--notus); color: var(--sobre-notus); }
+.provas-item__texto { flex: 1; display: grid; gap: 2px; }
+.provas-item__texto small { color: var(--suave); font-size: var(--t-rotulo); }
+
+/* Topo fixo da prova: nome, "Salvo" e relógio */
+.provas-topo {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  max-width: 560px; margin: 0 auto 12px; padding: 10px 14px; border-radius: 16px; background: var(--branco);
+  box-shadow: 0 1px 0 var(--linha);
+}
+.provas-topo__nome { display: grid; gap: 1px; min-width: 0; }
+.provas-topo__nome b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.provas-salvo { font-size: var(--t-eixo); color: var(--ok); }
+.provas-salvo--erro { color: var(--erro); }
+.provas-relogio {
+  flex: none; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 18px;
+  padding: 4px 12px; border-radius: var(--raio-pilula); background: var(--nevoa); color: var(--tinta);
+}
+.provas-relogio--fim { background: var(--notus); color: var(--sobre-notus); }
+
+/* Questão */
+.provas-enunciado { font-size: 18px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; margin: 4px 0 16px; }
+.provas-opcoes { display: grid; gap: 10px; }
+.provas-op {
+  display: flex; gap: 12px; align-items: flex-start; width: 100%; min-height: 56px; padding: 12px 14px; text-align: left;
+  font: inherit; font-size: var(--t-corpo); color: var(--tinta); background: var(--branco);
+  border: 1px solid var(--linha); border-radius: 14px; cursor: pointer;
+}
+.provas-op__letra {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  border: 2px solid var(--linha); font-weight: 700; font-size: 13px;
+}
+.provas-op--on { border-color: var(--notus); background: rgba(243, 68, 5, .07); }
+.provas-op--on .provas-op__letra { background: var(--notus); border-color: var(--notus); color: var(--sobre-notus); }
+.provas-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.provas-pontos { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 8px; }
+.provas-pontos button {
+  width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--linha); background: var(--branco);
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--tinta); cursor: pointer;
+}
+.provas-pontos button.feito { background: var(--nevoa); }
+.provas-pontos button.atual { outline: 2px solid var(--notus); outline-offset: 1px; }
+
+/* WhatsApp */
+.provas-wpp { margin-top: 18px; }
+.provas-balao {
+  display: grid; gap: 2px; max-width: 90%; margin: 6px 0 10px; padding: 10px 14px; border-radius: 4px 16px 16px 16px;
+  background: var(--nevoa); font-size: var(--t-corpo); line-height: 1.45;
+}
+.provas-balao small { color: var(--suave); font-size: var(--t-eixo); }
+.provas-texto { min-height: 140px; }
+
+/* Redação */
+.provas-tema { margin: 14px 0; padding: 14px 16px; border-radius: 16px; background: var(--nevoa); line-height: 1.5; }
+.provas-tema p { margin: 4px 0 0; }
+.provas-passos { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 6px; color: var(--medio); }
+.provas-foto { margin: 12px 0; display: grid; gap: 8px; justify-items: start; color: var(--suave); font-size: var(--t-rotulo); }
+.provas-foto img { width: 100%; max-height: 420px; object-fit: contain; border-radius: 12px; border: 1px solid var(--linha); background: #fff; }
+
+.provas-caixa .botao--bloco + .botao--bloco, .provas-caixa label.botao { margin-top: 12px; }
+.provas-caixa .botao--link { display: block; margin: 8px auto 0; }
