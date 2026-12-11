@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="assets/admin-feedback360.css">
   <link rel="stylesheet" href="assets/admin-andamento.css">
   <link rel="stylesheet" href="assets/admin-vagas.css">
+  <link rel="stylesheet" href="assets/admin-provas.css">
 </head>
 <body>
   <a class="pular" href="#conteudo">Pular para o conteúdo</a>
@@ -69,6 +70,10 @@
           <button type="button" class="aba" data-aba="vg-operadores" title="Operadores" hidden><svg class="icone menu-icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg><span class="aba__texto">Operadores</span></button>
           <button type="button" class="aba" data-aba="vg-moderacao" title="Moderação geral" hidden><svg class="icone menu-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V4h12l-1 4 1 4H4"/></svg><span class="aba__texto">Moderação geral</span><span class="aba__n tabular" id="aba-n-vg-moderacao" aria-hidden="true"></span></button>
           <button type="button" class="aba" data-aba="vg-numeros" title="Números da praça" hidden><svg class="icone menu-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="aba__texto">Números da praça</span></button>
+        </div>
+        <div class="menu-grupo" data-grupo="provas">
+          <p class="menu-grupo__titulo" id="menu-grupo-provas">Provas presenciais</p>
+          <button type="button" class="aba" data-aba="provas" title="Provas presenciais" hidden><svg class="icone menu-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8.5 12l2 2 4-4M8 17h8"/></svg><span class="aba__texto">Sessões de prova</span></button>
         </div>
         <div class="menu-grupo" data-grupo="vendas">
           <p class="menu-grupo__titulo" id="menu-grupo-vendas">Vendas</p>
@@ -252,6 +257,7 @@
 
       <!-- Conexões (só admin, Supabase ou prévia): estado de cada integração, com "Testar" -->
       <div id="vista-conexoes" class="vista nao-imprimir" hidden></div>
+      <div id="vista-provas" class="vista nao-imprimir" hidden></div>
 
       <!-- Comparativo -->
       <div id="vista-comparativo" class="vista nao-imprimir" hidden></div>
@@ -312,6 +318,8 @@
   <script src="js/admin-feedback360.js"></script>
   <script src="js/admin-andamento.js"></script>
   <script src="js/stripe-pagamento.js"></script>
+  <script src="js/qr.js"></script>
+  <script src="js/admin-provas.js"></script>
   <script src="js/admin-vagas.js"></script>
   <script src="js/admin.js"></script>
 </body>
