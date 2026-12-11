@@ -1,6 +1,6 @@
 /*
  * Provas presenciais — motor da PRÉVIA (API simulada). Mesmas regras e mensagens da migração
- * supabase/migrations/20261210120000_provas_presenciais.sql, guardado no armazenamento do navegador.
+ * supabase/migrations/20261210120000_provas_presenciais.sql (catálogo revisto em 20261211120000_provas_recepcao.sql), guardado no armazenamento do navegador.
  * As questões daqui são FICTÍCIAS (as de verdade, com gabarito, ficam só no banco — nunca no repositório).
  * UMD: window.DISC_PROVAS_SIM / module.exports = { criarMotor, MODELOS, SESSAO_DEMO }.
  */
@@ -13,35 +13,36 @@
 
   // Catálogo (igual ao do banco) + questões fictícias de exemplo (gabarito da PRÉVIA, não o real).
   var MODELOS = [
-    { id: 'informatica', nome: 'Informática básica', tipo: 'objetiva', minutos: 5, ordem: 1, questoes: [
+    { id: 'emocional', nome: 'Inteligência emocional e etiqueta', tipo: 'objetiva', minutos: 8, ordem: 1, questoes: [
+      ['Uma paciente está nervosa na sala de espera. O que ajuda mais?', ['Ignorar', 'Oferecer água e dizer quanto falta', 'Pedir que se acalme', 'Ligar a TV mais alto'], 1],
+      ['Você errou o horário de uma paciente. O melhor é:', ['Assumir, pedir desculpas e propor solução', 'Culpar o sistema', 'Fingir que não viu', 'Pedir que ela volte outro dia, sem explicar'], 0]
+    ] },
+    { id: 'recepcao', nome: 'Recepção e atendimento', tipo: 'objetiva', minutos: 8, ordem: 2, questoes: [
+      ['Uma paciente chega e você está ao telefone. O que fazer?', ['Ignorar até desligar', 'Sinalizar que já vai atendê-la', 'Desligar na cara', 'Pedir que volte depois'], 1],
+      ['Ao confirmar uma consulta, o mais importante é:', ['Data, hora e nome certos', 'Falar rápido', 'Mandar só um emoji', 'Não confirmar'], 0]
+    ] },
+    { id: 'portugues', nome: 'Português e comunicação', tipo: 'objetiva', minutos: 8, ordem: 3, questoes: [
+      ['Qual frase está escrita corretamente?', ['Nós vai ligar amanhã.', 'Nós vamos ligar amanhã.', 'Nós vamo ligar amanhã.', 'Nóis vamos ligar amanhã.'], 1],
+      ['Qual mensagem é mais educada?', ['Oi. Responde aí.', 'Bom dia! Posso ajudar?', 'Fala.', 'Que foi?'], 1]
+    ] },
+    { id: 'matematica', nome: 'Matemática do caixa', tipo: 'objetiva', minutos: 8, ordem: 4, questoes: [
+      ['Quanto é 15% de 200?', ['15', '20', '30', '35'], 2],
+      ['Um pacote custa R$ 12,00. Quanto custam 4?', ['R$ 36,00', 'R$ 44,00', 'R$ 46,00', 'R$ 48,00'], 3]
+    ] },
+    { id: 'informatica', nome: 'Informática na recepção', tipo: 'objetiva', minutos: 8, ordem: 5, questoes: [
       ['Qual atalho copia um texto selecionado?', ['Ctrl + V', 'Ctrl + C', 'Ctrl + Z', 'Ctrl + P'], 1],
       ['Onde ficam os arquivos apagados antes de sumir de vez?', ['Na Lixeira', 'Na Área de trabalho', 'No Bloco de notas', 'Na Calculadora'], 0],
       ['Para anexar um documento num e-mail, você usa:', ['O botão Responder', 'O clipe de papel (Anexar)', 'A caixa Spam', 'O Assunto'], 1]
     ] },
-    { id: 'recepcao', nome: 'Recepção básica', tipo: 'objetiva', minutos: 5, ordem: 2, questoes: [
-      ['Uma paciente chega e você está ao telefone. O que fazer?', ['Ignorar até desligar', 'Sinalizar que já vai atendê-la', 'Desligar na cara', 'Pedir que volte depois'], 1],
-      ['Ao confirmar uma consulta, o mais importante é:', ['Data, hora e nome certos', 'Falar rápido', 'Mandar só um emoji', 'Não confirmar'], 0]
-    ] },
-    { id: 'excel', nome: 'Excel', tipo: 'objetiva', minutos: 5, ordem: 3, questoes: [
-      ['Qual fórmula soma as células A1 até A5?', ['=SOMA(A1:A5)', '=A1+A5', '=MEDIA(A1:A5)', '=CONT(A1:A5)'], 0],
-      ['Para ordenar uma lista de nomes, você usa:', ['Mesclar', 'Classificar', 'Congelar painéis', 'Inserir gráfico'], 1]
-    ] },
-    { id: 'matematica', nome: 'Matemática básica', tipo: 'objetiva', minutos: 5, ordem: 4, questoes: [
-      ['Quanto é 15% de 200?', ['15', '20', '30', '35'], 2],
-      ['Um pacote custa R$ 12,00. Quanto custam 4?', ['R$ 36,00', 'R$ 44,00', 'R$ 46,00', 'R$ 48,00'], 3]
-    ] },
-    { id: 'gerais', nome: 'Conhecimentos gerais', tipo: 'objetiva', minutos: 5, ordem: 5, questoes: [
-      ['Qual é a capital do Brasil?', ['Brasília', 'Rio de Janeiro', 'São Paulo', 'Salvador'], 0],
-      ['Quantos dias tem uma semana?', ['5', '6', '7', '8'], 2]
-    ] },
     { id: 'whatsapp', nome: 'Atendimento no WhatsApp', tipo: 'aberta', minutos: 10, ordem: 6,
       mensagens: ['Oi, quanto custa o botox? Vi em outra clínica bem mais barato.',
         'Marquei amanhã às 15h mas não vou conseguir ir. Dá pra trocar?'],
-      criterios: ['Cordialidade', 'Clareza', 'Conduz ao agendamento', 'Português'] },
+      criterios: ['Educação e elegância na comunicação', 'Inteligência emocional (calma, empatia, autocontrole)', 'Solução do problema',
+        'Conduz ao agendamento', 'Português'] },
     { id: 'redacao', nome: 'Redação', tipo: 'redacao', minutos: 20, ordem: 7,
       tema: 'Uma paciente chega 25 minutos atrasada, irritada, e diz que ninguém confirmou o horário dela. A agenda da doutora está cheia. ' +
         'Escreva como você conduziria essa situação, do primeiro "bom dia" até a solução.',
-      criterios: ['Empatia e postura', 'Solução do problema', 'Clareza e organização', 'Português'] },
+      criterios: ['Educação e elegância na comunicação', 'Inteligência emocional (calma, empatia, autocontrole)', 'Solução do problema', 'Português'] },
     { id: 'disc', nome: 'Perfil DISC', tipo: 'disc', minutos: 0, ordem: 8 }
   ];
 

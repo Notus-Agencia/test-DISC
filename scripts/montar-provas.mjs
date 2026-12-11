@@ -8,14 +8,16 @@
 //        repositório; colar no SQL Editor do Supabase e APAGAR o arquivo. Nunca commitar.
 //   import { validarBanco, gerarSql } from './montar-provas.mjs'
 //
-// Formato: { provas: { <modelo>: { fonte?, questoes: [{ enunciado, alternativas: [4 textos], correta: 0–3 }] } } }
-// Modelos aceitos (catálogo da migração): informatica, recepcao, excel, matematica, gerais.
+// Formato: { provas: { <modelo>: { nome?, fonte?, questoes: [{ enunciado, alternativas: [4 textos], correta: 0–3, conta? }] } } }
+// (conta = a resolução escrita, só na cópia privada; não vai para o banco.)
+// Modelos aceitos (catálogo ativo, migração 20261211120000_provas_recepcao.sql): emocional, recepcao, portugues, matematica,
+// informatica. Excel e Conhecimentos gerais saíram em 11/12/2026.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, sep } from 'node:path';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const MODELOS = ['informatica', 'recepcao', 'excel', 'matematica', 'gerais'];
+export const MODELOS = ['emocional', 'recepcao', 'portugues', 'matematica', 'informatica'];
 
 export function validarBanco(banco) {
   const erros = [];
