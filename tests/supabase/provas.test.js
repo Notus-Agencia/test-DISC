@@ -60,6 +60,13 @@ test.before(async () => {
     await db.query(ler('20261005120000_disc'));
     await db.query(ler('20261210120000_provas_presenciais'));
     await db.query(ler('20261211120000_provas_recepcao'));
+    await db.query(ler('20261212120000_provas_simulacao_julgamento'));
+    // Roteiro e situações fictícios (os reais ficam só no banco de produção).
+    await db.query(`update public.provas_modelos set mensagens = '[{"cenario":"C1","texto":"m1"},{"cenario":"C1","texto":"m2"},
+      {"cenario":"C2","texto":"m3"},{"cenario":"C2","texto":"m4"}]' where id = 'simulacao'`);
+    await db.query(`insert into public.provas_questoes (modelo_id, ordem, enunciado, alternativas, correta, pior) values
+      ('julgamento', 0, 'Situação fictícia 1', '["a","b","c","d"]', 0, 3),
+      ('julgamento', 1, 'Situação fictícia 2', '["a","b","c","d"]', 2, 1)`);
     await db.query("insert into auth.users (id, email) values ($1, 'admin@x.com'), ($2, 'outro@x.com')", [ADMIN, OUTRO]);
     await db.query('insert into public.admins (user_id, nome) values ($1, $2) on conflict do nothing', [ADMIN, 'Admin']);
     // Questões fictícias: 3 na "informatica" (gabarito 1, 0, 3).
@@ -220,15 +227,74 @@ test('sessão encerrada: não entra ninguém novo; excluir apaga tudo em cascata
   assert.equal((await db.query('select count(*)::int as n from public.provas_tentativas')).rows[0].n, 0);
 });
 
+test('simulação: uma mensagem por vez, 2 min por resposta no servidor; julgamento: mais e menos eficaz', async () => {
+  exigirBanco();
+  const ses = (await rpc('authenticated', ADMIN, 'provas_criar_sessao', [{ nome: 'Turma S', provas: ['simulacao', 'julgamento'] }])).sessao;
+  const tk = (await rpc('anon', '', 'provas_entrar', [ses.codigo, 'Rita Alves', '21'])).token;
+  const pub = await rpc('anon', '', 'provas_sessao_publica', [ses.codigo]);
+  assert.deepEqual(pub.provas.map((p) => [p.id, p.questoes]), [['simulacao', 4], ['julgamento', 2]]);
+
+  let ab = await rpc('anon', '', 'provas_abrir', [tk, 'simulacao']);
+  assert.equal(ab.prova.mensagens.length, 1, 'só a primeira mensagem: o roteiro não aparece antes');
+  assert.ok(ab.prova.restanteMensagem > 110 && ab.prova.restanteMensagem <= 120);
+  assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 1, null, 'x'])).erro, 'Responda a mensagem atual primeiro.');
+  let r = await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 0, null, 'Bom dia, Renata!']);
+  assert.deepEqual(r.proxima, { cenario: 'C1', texto: 'm2' });
+  assert.equal(r.restanteMensagem, 120);
+  assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 0, null, 'de novo'])).jaRespondida, true);
+  // Passaram 5 min desde a última resposta: a mensagem 2 e a 3 ficam "sem resposta" e a conversa segue na 4.
+  await db.query("update public.provas_respostas set atualizado_em = now() - interval '5 minutes' where modelo_id = 'simulacao'");
+  ab = await rpc('anon', '', 'provas_abrir', [tk, 'simulacao']);
+  assert.equal(ab.prova.mensagens.length, 4);
+  assert.match(ab.prova.textos['1'], /sem resposta/);
+  assert.match(ab.prova.textos['2'], /sem resposta/);
+  r = await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 3, null, '   ']);
+  assert.equal(r.proxima, null);
+  assert.equal((await rpc('anon', '', 'provas_finalizar', [tk, 'simulacao'])).ok, true);
+
+  ab = await rpc('anon', '', 'provas_abrir', [tk, 'julgamento']);
+  assert.equal(ab.prova.questoesLista.length, 2);
+  assert.ok(!JSON.stringify(ab).includes('pior') && !JSON.stringify(ab).includes('correta'), 'gabarito não sai para a candidata');
+  assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'julgamento', 0, 0, 'mais'])).ok, true);
+  assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'julgamento', 0, 3, 'menos'])).ok, true);
+  assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'julgamento', 1, 2, 'menos'])).ok, true);
+  assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'julgamento', 1, 2, 'mais'])).ok, true, 'a mesma opção troca de lado');
+  assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'julgamento', 1, 0, 'pior'])).erro, 'Marque a mais ou a menos eficaz.');
+  ab = await rpc('anon', '', 'provas_abrir', [tk, 'julgamento']);
+  assert.deepEqual(ab.prova.respostas, { 0: 0, 1: 2, 20: 3 });
+  assert.equal((await rpc('anon', '', 'provas_finalizar', [tk, 'julgamento'])).ok, true);
+
+  const tent = (await rpc('authenticated', ADMIN, 'provas_painel', [ses.id])).tentativas[0];
+  assert.equal(tent.provas.julgamento.acertos, 3);
+  assert.equal(tent.provas.julgamento.total, 4);
+  assert.equal(Number(tent.provas.julgamento.nota), 7.5, '3 de 4 pontos');
+  const det = await rpc('authenticated', ADMIN, 'provas_detalhe', [tent.id, 'julgamento']);
+  assert.deepEqual(det.questoes.map((q) => [q.correta, q.resposta, q.pior, q.respostaPior]), [[0, 0, 3, 3], [2, 2, 1, null]]);
+  const ds = await rpc('authenticated', ADMIN, 'provas_detalhe', [tent.id, 'simulacao']);
+  assert.equal(ds.modelo.mensagens.length, 4);
+  assert.equal(ds.textos['0'], 'Bom dia, Renata!');
+  assert.equal(ds.textos['3'], '(sem resposta)');
+  assert.deepEqual(ds.modelo.criterios, ['Calma e autocontrole', 'Empatia e acolhimento', 'Responsabilidade', 'Solução e encaminhamento',
+    'Educação e elegância na escrita']);
+  const c = await rpc('authenticated', ADMIN, 'provas_gravar_correcao', [tent.id, 'simulacao',
+    { nota: 6, criterios: [{ nome: 'Calma e autocontrole', nota: 6, motivo: 'ok', evidencia: 'Bom dia, Renata!' }] }]);
+  assert.equal(Number(c.nota), 6);
+  assert.match((await rpc('authenticated', ADMIN, 'provas_gravar_correcao', [tent.id, 'julgamento', { nota: 5 }])).erro, /Só WhatsApp/);
+  assert.equal((await rpc('authenticated', ADMIN, 'provas_excluir_sessao', [ses.id])).ok, true);
+});
+
 test('migração idempotente: rodar de novo não dá erro nem duplica o catálogo', async () => {
   exigirBanco();
   await db.query(ler('20261210120000_provas_presenciais'));
   await db.query(ler('20261211120000_provas_recepcao'));
-  assert.equal((await db.query('select count(*)::int as n from public.provas_modelos')).rows[0].n, 10);
+  await db.query(ler('20261212120000_provas_simulacao_julgamento'));
+  assert.equal((await db.query('select count(*)::int as n from public.provas_modelos')).rows[0].n, 12);
   const ativos = (await db.query('select id, minutos from public.provas_modelos where ativo order by ordem')).rows;
-  assert.deepEqual(ativos.map((m) => m.id), ['emocional', 'recepcao', 'portugues', 'matematica', 'informatica', 'whatsapp', 'redacao', 'disc'],
-    'Excel e Conhecimentos gerais desativados (nada apagado)');
-  assert.ok(ativos.slice(0, 5).every((m) => m.minutos === 8));
+  assert.deepEqual(ativos.map((m) => m.id), ['simulacao', 'julgamento', 'recepcao', 'portugues', 'matematica', 'informatica', 'whatsapp',
+    'redacao', 'disc'], 'Excel, Conhecimentos gerais e Inteligência emocional desativados (nada apagado)');
+  assert.deepEqual(ativos.slice(0, 6).map((m) => m.minutos), [16, 10, 8, 8, 8, 8]);
+  assert.equal((await db.query("select jsonb_array_length(mensagens) n from public.provas_modelos where id = 'simulacao'")).rows[0].n, 4,
+    'rodar de novo não apaga o roteiro');
   const crit = (await db.query("select criterios from public.provas_modelos where id = 'redacao'")).rows[0].criterios;
   assert.ok(crit.includes('Educação e elegância na comunicação') && crit.some((c) => /^Inteligência emocional/.test(c)));
   assert.match((await rpc('authenticated', ADMIN, 'provas_criar_sessao', [{ nome: 'X', provas: ['excel'] }])).erro || '', /.+/,
