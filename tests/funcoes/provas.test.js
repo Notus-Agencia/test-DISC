@@ -79,11 +79,36 @@ test('WhatsApp: respostas da candidata entram como material (entre <<< >>>), em 
   assert.equal(p.system, PROVAS_REGRA);
   assert.throws(() => montarPedidoIA({ modelo: DET_WPP.modelo, textos: {} }), /vazias/);
   assert.throws(() => montarPedidoIA({ modelo: { tipo: 'redacao' }, foto: null }), /foto/);
-  assert.throws(() => montarPedidoIA({ modelo: { tipo: 'objetiva' } }), /Só WhatsApp e redação/);
+  assert.throws(() => montarPedidoIA({ modelo: { tipo: 'objetiva' } }), /Só WhatsApp, redação e simulação/);
+});
+
+test('simulação: conversa por cenário, critérios com evidência, sem orientação clínica; regra sem idade/sexo/aparência', () => {
+  const det = { modelo: { tipo: 'simulacao', criterios: ['Calma e autocontrole', 'Responsabilidade'],
+    mensagens: [{ cenario: 'C1', texto: 'Estou esperando há 40 min!' }, { cenario: 'C1', texto: 'Quero desconto.' },
+      { cenario: 'C2', texto: 'Está roxo, é normal?' }] },
+    textos: { 0: 'Peço desculpas, Renata.', 1: '(sem resposta)' } };
+  const p = montarPedidoIA(det);
+  const t = p.content[0].text;
+  assert.match(t, /### C1[\s\S]*### C2/);
+  assert.equal((t.match(/### C1/g) || []).length, 1, 'cabeçalho do cenário uma vez só');
+  assert.match(t, /Candidata: <<<Peço desculpas, Renata\.>>>/);
+  assert.match(t, /Candidata: <<<\(em branco\)>>>/);
+  assert.match(t, /orientação clínica/);
+  assert.match(t, /"evidencia"/);
+  assert.match(p.system, /idade, sexo, aparência ou caligrafia/);
+  assert.throws(() => montarPedidoIA({ modelo: det.modelo, textos: {} }), /simulação ainda está vazia/);
+  // A paciente é IA: a correção lê o que ela de fato escreveu (conversa), não o texto da etapa.
+  const t2 = montarPedidoIA({ ...det, conversa: [{ questao: 0, texto: 'Estou esperando há 40 min!' }, { questao: 1, texto: 'E aí? Quero desconto JÁ.' }] }).content[0].text;
+  assert.match(t2, /Paciente: E aí\? Quero desconto JÁ\./);
+  assert.ok(!t2.includes('Paciente: Quero desconto.'));
+  assert.match(t2, /interpretada por IA/);
+  const r = lerRespostaIA('{"nota": 7, "criterios": [{"nome": "Calma e autocontrole", "nota": 8, "motivo": "ok", "evidencia": "Peço desculpas"}]}');
+  assert.equal(r.criterios[0].evidencia, 'Peço desculpas');
 });
 
 test('resposta da IA: JSON validado (nota 0–10, uma casa); lixo ou nota fora da faixa vira erro amigável', async () => {
   assert.deepEqual(lerRespostaIA('{"nota": "8,25", "criterios": [], "comentario": "ok"}'), { nota: 8.3, criterios: [], comentario: 'ok', transcricao: '' });
+  assert.deepEqual(lerRespostaIA('{"nota": 5, "criterios": [{"nome": "X", "nota": 5, "motivo": "m"}]}').criterios, [{ nome: 'X', nota: 5, motivo: 'm', evidencia: '' }]);
   assert.equal(lerRespostaIA('{"nota": 12}'), null);
   assert.equal(lerRespostaIA('sem json'), null);
   const r = await ler(await atenderProvas(req({ tentativaId: TENT, modelo: 'redacao' }), base({ iaTexto: 'não sei' })));

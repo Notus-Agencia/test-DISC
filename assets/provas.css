@@ -88,3 +88,37 @@
 
 .provas-caixa .botao--bloco + .botao--bloco, .provas-caixa label.botao { margin-top: 12px; }
 .provas-caixa .botao--link { display: block; margin: 8px auto 0; }
+
+/* Simulação com paciente: conversa estilo WhatsApp */
+.provas-chat { display: grid; margin: 12px 0; }
+.provas-cenario {
+  justify-self: center; margin: 10px 0 4px; padding: 4px 12px; border-radius: var(--raio-pilula);
+  background: var(--nevoa); color: var(--suave); font-size: var(--t-eixo); text-align: center;
+}
+.provas-balao--eu {
+  justify-self: end; border-radius: 16px 4px 16px 16px; background: rgba(243, 68, 5, .08); white-space: pre-wrap;
+}
+.provas-digitando { color: var(--suave); font-style: italic; }
+@media (prefers-reduced-motion: no-preference) {
+  .provas-digitando span { animation: provas-pisca 1.4s ease-in-out infinite; }
+}
+@keyframes provas-pisca { 50% { opacity: .45; } }
+.provas-sim-resposta { display: grid; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--linha); }
+.provas-sim-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--suave); }
+.provas-sim-resposta .provas-texto { min-height: 110px; }
+
+/* Escolhas difíceis: mais e menos eficaz */
+.provas-opcoes-lista { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.provas-opcoes-lista li {
+  display: flex; gap: 12px; align-items: flex-start; padding: 10px 14px; border: 1px solid var(--linha); border-radius: 14px;
+  font-size: var(--t-corpo); line-height: 1.4;
+}
+.provas-escolha { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.provas-escolha__rotulo { margin: 0; font-weight: 600; }
+.provas-letras { display: flex; gap: 8px; }
+.provas-letra {
+  width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--linha); background: var(--branco);
+  font: inherit; font-size: 15px; font-weight: 700; color: var(--tinta); cursor: pointer;
+}
+.provas-escolha--mais .provas-letra--on { background: var(--ok); border-color: var(--ok); color: var(--branco); }
+.provas-escolha--menos .provas-letra--on { background: var(--notus); border-color: var(--notus); color: var(--sobre-notus); }

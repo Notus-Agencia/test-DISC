@@ -40,12 +40,18 @@
     return { media: n ? Math.round(soma * 10 / n) / 10 : null, notas: n, faltam: ps.length - n };
   }
   // Notas que o dono mais quer ver no ranking (só as provas que a sessão tem): postura e comunicação.
-  var DESTAQUES = [['emocional', 'Int. emocional'], ['recepcao', 'Recepção'], ['whatsapp', 'WhatsApp'], ['redacao', 'Redação']];
+  // "Int. emocional" = média da Simulação com paciente e das Escolhas difíceis (e da prova antiga, se a sessão tiver).
+  var DESTAQUES = [['emocional', 'Int. emocional', ['simulacao', 'julgamento', 'emocional']], ['recepcao', 'Recepção', ['recepcao']],
+    ['whatsapp', 'WhatsApp', ['whatsapp']], ['redacao', 'Redação', ['redacao']]];
   function destaquesDa(tentativa, provas) {
     var ids = (provas || []).map(function (p) { return p.id; });
-    return DESTAQUES.filter(function (d) { return ids.indexOf(d[0]) >= 0; }).map(function (d) {
-      var f = tentativa.provas && tentativa.provas[d[0]];
-      return { id: d[0], rotulo: d[1], nota: f && f.nota != null && isFinite(f.nota) ? Number(f.nota) : null };
+    return DESTAQUES.filter(function (d) { return d[2].some(function (x) { return ids.indexOf(x) >= 0; }); }).map(function (d) {
+      var soma = 0, n = 0;
+      d[2].forEach(function (x) {
+        var f = ids.indexOf(x) >= 0 && tentativa.provas && tentativa.provas[x];
+        if (f && f.nota != null && isFinite(f.nota)) { soma += Number(f.nota); n++; }
+      });
+      return { id: d[0], rotulo: d[1], nota: n ? Math.round(soma * 10 / n) / 10 : null };
     });
   }
   // Ordena pela média (maior primeiro; sem nota no fim) e marca o corte de 50%.
@@ -386,6 +392,32 @@
             (certa ? ' ✓' : ' · certa: ' + 'ABCD'[q.correta] + ') ' + q.alternativas[q.correta]) })
         ]);
       })));
+    } else if (tipo === 'julgamento') {
+      corpo.appendChild(el('p', { classe: 'ap-placar', texto: (f.acertos != null ? f.acertos + ' de ' + f.total + ' pontos · ' : '') + 'nota automática ' + formatarNota(f.notaAuto) }));
+      corpo.appendChild(el('ol', { classe: 'ap-questoes' }, d.questoes.map(function (q) {
+        function linha(rotulo, marcou, certa) {
+          return el('small', { texto: rotulo + ': ' + (marcou == null ? 'em branco' : 'ABCD'[marcou] + ') ' + q.alternativas[marcou]) +
+            (marcou === certa ? ' ✓' : ' · certa: ' + 'ABCD'[certa] + ') ' + q.alternativas[certa]) });
+        }
+        var pts = (q.resposta === q.correta ? 1 : 0) + (q.respostaPior === q.pior ? 1 : 0);
+        return el('li', { classe: q.resposta == null && q.respostaPior == null ? 'ap-q--branco' : (pts === 2 ? 'ap-q--certa' : 'ap-q--errada') }, [
+          el('p', { texto: q.enunciado }), linha('Mais eficaz', q.resposta, q.correta), el('br'), linha('Menos eficaz', q.respostaPior, q.pior)
+        ]);
+      })));
+    } else if (tipo === 'simulacao') {
+      // Vale o que a paciente (IA) de fato escreveu; mensagem que ainda não chegou não aparece.
+      var cen = '';
+      var falas = {};
+      (d.conversa || []).forEach(function (c) { falas[c.questao] = c; });
+      d.modelo.mensagens.forEach(function (msg, k) {
+        var fala = falas[k];
+        if (!fala) return;
+        var c = msg && typeof msg === 'object' ? msg.cenario : '';
+        if (c && c !== cen) { cen = c; corpo.appendChild(el('p', { classe: 'ap-tema', texto: c })); }
+        corpo.appendChild(el('div', { classe: 'ap-wpp' }, [el('p', { classe: 'ap-balao', texto: 'Paciente' + (fala.origem === 'ia' ? '' : ' (texto da etapa)') + ': ' + fala.texto }),
+          el('p', { classe: 'ap-resposta', texto: d.textos[String(k)] != null ? d.textos[String(k)] : '(ainda não respondeu)' })]));
+      });
+      if (!(d.conversa || []).length) corpo.appendChild(el('p', { classe: 'ap-resposta', texto: '(a conversa ainda não começou)' }));
     } else if (tipo === 'aberta') {
       d.modelo.mensagens.forEach(function (msg, k) {
         corpo.appendChild(el('div', { classe: 'ap-wpp' }, [el('p', { classe: 'ap-balao', texto: 'Paciente: ' + msg }),
@@ -402,7 +434,7 @@
     var lado = el('div', { classe: 'ap-correcao' });
     colunas.appendChild(lado);
     corpo.appendChild(colunas);
-    if (tipo === 'aberta' || tipo === 'redacao') {
+    if (tipo === 'aberta' || tipo === 'redacao' || tipo === 'simulacao') {
       var erroIa = el('div', { 'aria-live': 'polite' });
       var botaoIa = el('button', { classe: 'botao botao--laranja', type: 'button', id: 'provas-corrigir-ia', texto: d.correcoes.length ? 'Corrigir de novo com IA' : 'Corrigir com IA',
         onclick: function () {
@@ -421,7 +453,10 @@
       if (c) {
         lado.appendChild(el('div', { classe: 'ap-ia' }, [
           el('p', { classe: 'ap-placar', texto: 'Nota da IA: ' + formatarNota(c.nota) }),
-          el('ul', null, (c.criterios || []).map(function (x) { return el('li', null, [el('b', { texto: x.nome + ' ' + formatarNota(x.nota) }), ' · ' + (x.motivo || '')]); })),
+          el('ul', null, (c.criterios || []).map(function (x) {
+            return el('li', null, [el('b', { texto: x.nome + ' ' + formatarNota(x.nota) }), ' · ' + (x.motivo || ''),
+              x.evidencia ? el('q', { classe: 'ap-evidencia', texto: x.evidencia }) : null]);
+          })),
           c.comentario ? el('p', { texto: c.comentario }) : null,
           c.transcricao ? el('details', null, [el('summary', { texto: 'Texto transcrito da foto' }), el('p', { classe: 'ap-transcricao', texto: c.transcricao })]) : null
         ]));

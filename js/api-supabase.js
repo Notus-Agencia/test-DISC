@@ -2562,6 +2562,13 @@
         return rpcOk('provas_responder', { p_token: provasToken(tokenProva), p_modelo: provasModelo(modelo), p_questao: q,
           p_alternativa: alt, p_texto: txt });
       }),
+      // Próxima mensagem da paciente (IA) na simulação: Edge Function "provas-paciente", sem login (o token da tentativa
+      // é conferido no banco). Sem chave da IA ou com erro, a função devolve o texto fixo da etapa.
+      provasPaciente: seguro(function (tokenProva, modelo, questao) {
+        var q = Number(questao);
+        if (!(q >= 0 && q < 12) || q % 1) throw recusa('Mensagem inválida.');
+        return invocar('provas-paciente', { token: provasToken(tokenProva), modelo: provasModelo(modelo), questao: q }, 30000);
+      }),
       provasEnviarFoto: seguro(function (tokenProva, modelo, foto) {
         var f = String(foto || '');
         if (f.indexOf('data:image/jpeg;base64,') !== 0 || f.length > 2000000) throw recusa('Foto inválida ou grande demais. Tire a foto de novo.');
@@ -2761,7 +2768,7 @@
     'climaDesidentificar', 'climaRenovarConvite', 'climaColaboradoresDados', 'climaSalvarColaborador',
     'f360Publica', 'f360Enviar', 'f360ApagarResposta', 'f360Listar', 'f360CriarCiclo', 'f360Encerrar', 'f360Recalcular', 'f360Comentarios',
     'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas',
-    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasEnviarFoto', 'provasFinalizar',
+    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasPaciente', 'provasEnviarFoto', 'provasFinalizar',
     'provasModelos', 'provasCriarSessao', 'provasListarSessoes', 'provasSessaoStatus', 'provasExcluirSessao', 'provasPainel',
     'provasDetalhe', 'provasAjustarNota', 'provasCorrigirIA'];
 
