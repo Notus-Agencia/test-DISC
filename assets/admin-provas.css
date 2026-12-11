@@ -58,3 +58,4 @@
 .ap-transcricao { white-space: pre-wrap; font-size: var(--t-rotulo); }
 .ap-ajuste { border-top: 1px solid var(--linha); padding-top: 10px; display: grid; gap: 8px; }
 .ap-ajuste .entrada { max-width: 140px; }
+.ap-evidencia { display: block; margin-top: 2px; color: var(--suave); font-style: italic; }

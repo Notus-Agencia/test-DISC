@@ -8,14 +8,27 @@
   'use strict';
 
   var SESSAO_DEMO = 'TESTE2';
+  var SEG_MENSAGEM = 120; // simulação: tempo de cada resposta
   var MSG_SEM_ACESSO = 'Acesso não encontrado. Entre de novo com nome e crachá.';
   var MSG_SESSAO = 'Sessão não encontrada ou encerrada. Confira o link com o avaliador.';
 
   // Catálogo (igual ao do banco) + questões fictícias de exemplo (gabarito da PRÉVIA, não o real).
   var MODELOS = [
-    { id: 'emocional', nome: 'Inteligência emocional e etiqueta', tipo: 'objetiva', minutos: 8, ordem: 1, questoes: [
-      ['Uma paciente está nervosa na sala de espera. O que ajuda mais?', ['Ignorar', 'Oferecer água e dizer quanto falta', 'Pedir que se acalme', 'Ligar a TV mais alto'], 1],
-      ['Você errou o horário de uma paciente. O melhor é:', ['Assumir, pedir desculpas e propor solução', 'Culpar o sistema', 'Fingir que não viu', 'Pedir que ela volte outro dia, sem explicar'], 0]
+    // Simulação: roteiro FICTÍCIO de exemplo (o real fica só no banco). Uma mensagem por vez, até 2 min por resposta.
+    { id: 'simulacao', nome: 'Simulação com paciente', tipo: 'simulacao', minutos: 16, ordem: 1,
+      mensagens: [
+        { cenario: 'Cenário 1 · Exemplo: paciente esperando na recepção.', texto: 'Oi, estou esperando faz tempo. Vai demorar muito?' },
+        { cenario: 'Cenário 1 · Exemplo: paciente esperando na recepção.', texto: 'Já é a segunda vez que isso acontece. Assim fica difícil.' },
+        { cenario: 'Cenário 2 · Exemplo: paciente com dúvida depois da sessão.', texto: 'Oi! Fiz limpeza de pele ontem e a pele está vermelha. É normal?' },
+        { cenario: 'Cenário 2 · Exemplo: paciente com dúvida depois da sessão.', texto: 'Preciso de uma resposta logo, tenho um evento amanhã.' }
+      ],
+      criterios: ['Calma e autocontrole', 'Empatia e acolhimento', 'Responsabilidade', 'Solução e encaminhamento', 'Educação e elegância na escrita'] },
+    // Escolhas difíceis: situações FICTÍCIAS; [enunciado, [4 opções], mais eficaz, menos eficaz].
+    { id: 'julgamento', nome: 'Escolhas difíceis', tipo: 'julgamento', minutos: 10, ordem: 2, questoes: [
+      ['Exemplo: a impressora parou e uma paciente espera o recibo.', ['Pede desculpas e manda o recibo por e-mail na hora', 'Pede que ela volte outro dia para buscar',
+        'Explica que a impressora quebrou e espera a técnica chegar', 'Escreve um recibo à mão sem os dados da clínica'], 0, 1],
+      ['Exemplo: uma paciente pede para trocar a data do pacote já pago.', ['Diz que pacote pago não muda', 'Troca sem registrar no sistema',
+        'Confere a regra do pacote, oferece as datas possíveis e registra a troca', 'Pede que ela fale com a doutora sobre isso'], 2, 1]
     ] },
     { id: 'recepcao', nome: 'Recepção e atendimento', tipo: 'objetiva', minutos: 8, ordem: 2, questoes: [
       ['Uma paciente chega e você está ao telefone. O que fazer?', ['Ignorar até desligar', 'Sinalizar que já vai atendê-la', 'Desligar na cara', 'Pedir que volte depois'], 1],
@@ -52,7 +65,9 @@
     return r;
   }
   function modelo(id) { for (var i = 0; i < MODELOS.length; i++) if (MODELOS[i].id === id) return MODELOS[i]; return null; }
-  function qtdQuestoes(m) { return m.tipo === 'objetiva' ? m.questoes.length : (m.tipo === 'aberta' ? m.mensagens.length : 0); }
+  function qtdQuestoes(m) {
+    return (m.tipo === 'objetiva' || m.tipo === 'julgamento') ? m.questoes.length : ((m.tipo === 'aberta' || m.tipo === 'simulacao') ? m.mensagens.length : 0);
+  }
   function modeloJson(m) { return { id: m.id, nome: m.nome, tipo: m.tipo, minutos: m.minutos, ordem: m.ordem, questoes: qtdQuestoes(m) }; }
   function modeloCompleto(m) {
     var o = modeloJson(m);
@@ -98,10 +113,14 @@
     }
     function calcularNota(e, f) {
       var m = modelo(f.modeloId);
-      if (!m || m.tipo !== 'objetiva') return;
+      if (!m || (m.tipo !== 'objetiva' && m.tipo !== 'julgamento')) return;
       var acertos = 0;
-      m.questoes.forEach(function (q, i) { var r = resposta(e, f.tentativaId, m.id, i); if (r && r.alternativa === q[2]) acertos++; });
-      f.acertos = acertos; f.total = m.questoes.length;
+      m.questoes.forEach(function (q, i) {
+        var r = resposta(e, f.tentativaId, m.id, i);
+        if (r && r.alternativa === q[2]) acertos++;
+        if (m.tipo === 'julgamento') { var w = resposta(e, f.tentativaId, m.id, i + 20); if (w && w.alternativa === q[3]) acertos++; }
+      });
+      f.acertos = acertos; f.total = m.questoes.length * (m.tipo === 'julgamento' ? 2 : 1);
       f.notaAuto = f.total ? Math.round(acertos * 100 / f.total) / 10 : null;
     }
     function fecharVencidas(e, tid) {
@@ -110,6 +129,18 @@
           f.enviadaEm = f.prazo; f.fechadaPor = 'tempo'; calcularNota(e, f);
         }
       });
+    }
+    // Simulação: {n respondidas, prazo da mensagem atual}; resposta atrasada (prazo + 15 s) vira "sem resposta" e segue.
+    function simAvancar(e, t, m) {
+      var rs = e.respostas.filter(function (r) { return r.tentativaId === t.id && r.modeloId === m.id; });
+      var n = rs.length;
+      var base = rs.length ? Math.max.apply(null, rs.map(function (r) { return r.em || 0; })) : feita(e, t.id, m.id).iniciadaEm;
+      var prazo = base + SEG_MENSAGEM * 1000;
+      while (n < m.mensagens.length && agora() > prazo + 15000) {
+        e.respostas.push({ tentativaId: t.id, modeloId: m.id, questao: n, alternativa: null, texto: '(sem resposta: o tempo da mensagem acabou)', em: prazo });
+        n++; prazo += SEG_MENSAGEM * 1000;
+      }
+      return { n: n, prazo: prazo };
     }
     function notaIa(e, tid, mid) {
       var c = e.correcoes.filter(function (x) { return x.tentativaId === tid && x.modeloId === mid; });
@@ -196,6 +227,14 @@
         });
         var p = modeloJson(m);
         p.restante = restante(f.prazo); p.tema = m.tema || ''; p.mensagens = (m.mensagens || []).slice();
+        p.restanteMensagem = null;
+        if (m.tipo === 'simulacao') {
+          var sa = simAvancar(e, t, m);
+          opcoes.gravar(e);
+          e.respostas.forEach(function (r) { if (r.tentativaId === t.id && r.modeloId === m.id && r.texto != null) textos[String(r.questao)] = r.texto; });
+          p.mensagens = m.mensagens.slice(0, Math.min(sa.n + 1, m.mensagens.length));
+          p.restanteMensagem = sa.n < m.mensagens.length ? restante(sa.prazo) : null;
+        }
         p.discCodigo = m.tipo === 'disc' ? s.discCodigo : null;
         p.questoesLista = (m.questoes || []).map(function (q) { return { enunciado: q[0], alternativas: q[1].slice() }; });
         p.respostas = respostas; p.textos = textos;
@@ -208,6 +247,34 @@
         if (b) return b;
         var m = modelo(c.modelo);
         var q = typeof c.questao === 'number' ? c.questao : -1;
+        if (m.tipo === 'simulacao') {
+          if (!(q >= 0 && q < m.mensagens.length) || q % 1) return erro('Questão inválida.');
+          var sa = simAvancar(e, t, m);
+          if (q < sa.n) { opcoes.gravar(e); return erro('Esta mensagem já foi respondida.', { jaRespondida: true }); }
+          if (q > sa.n) { opcoes.gravar(e); return erro('Responda a mensagem atual primeiro.'); }
+          if (c.texto != null && String(c.texto).length > 2000) return erro('Resposta grande demais (até 2.000 letras).');
+          var txt = String(c.texto == null ? '' : c.texto);
+          e.respostas.push({ tentativaId: t.id, modeloId: m.id, questao: q, alternativa: null, texto: txt.trim() ? txt : '(sem resposta)', em: agora() });
+          t.ultimoEm = agora(); opcoes.gravar(e);
+          var temProx = q + 1 < m.mensagens.length;
+          return { ok: true, restante: restante(feita(e, t.id, m.id).prazo), proxima: temProx ? m.mensagens[q + 1] : null,
+            restanteMensagem: temProx ? SEG_MENSAGEM : null };
+        }
+        if (m.tipo === 'julgamento') {
+          if (!(q >= 0 && q < m.questoes.length) || q % 1) return erro('Questão inválida.');
+          if (!(c.alternativa >= 0 && c.alternativa <= 3) || c.alternativa % 1) return erro('Alternativa inválida.');
+          var papel = c.texto == null ? 'mais' : c.texto;
+          if (papel !== 'mais' && papel !== 'menos') return erro('Marque a mais ou a menos eficaz.');
+          var slot = papel === 'menos' ? q + 20 : q, outro = papel === 'menos' ? q : q + 20;
+          e.respostas = e.respostas.filter(function (x) {
+            return !(x.tentativaId === t.id && x.modeloId === m.id && x.questao === outro && x.alternativa === c.alternativa);
+          });
+          var rj = resposta(e, t.id, m.id, slot);
+          if (!rj) { rj = { tentativaId: t.id, modeloId: m.id, questao: slot, alternativa: null, texto: null }; e.respostas.push(rj); }
+          rj.alternativa = c.alternativa;
+          t.ultimoEm = agora(); opcoes.gravar(e);
+          return { ok: true, restante: restante(feita(e, t.id, m.id).prazo) };
+        }
         if (m.tipo === 'objetiva') {
           if (!(q >= 0 && q < m.questoes.length) || q % 1) return erro('Questão inválida.');
           if (!(c.alternativa >= 0 && c.alternativa <= 3) || c.alternativa % 1) return erro('Alternativa inválida.');
@@ -329,8 +396,10 @@
         if (!t) return erro('Candidata não encontrada.');
         var m = modelo(c.modelo);
         if (!m) return erro('Prova não encontrada.');
-        fecharVencidas(e, t.id); opcoes.gravar(e);
+        fecharVencidas(e, t.id);
         var f = feita(e, t.id, m.id);
+        if (f && m.tipo === 'simulacao') simAvancar(e, t, m);
+        opcoes.gravar(e);
         var textos = {};
         e.respostas.forEach(function (r) { if (r.tentativaId === t.id && r.modeloId === m.id && r.texto != null) textos[String(r.questao)] = r.texto; });
         var foto = e.fotos.filter(function (x) { return x.tentativaId === t.id && x.modeloId === m.id; })[0];
@@ -338,7 +407,9 @@
           feita: f ? feitaJson(e, f) : null,
           questoes: (m.questoes || []).map(function (q, i) {
             var r = resposta(e, t.id, m.id, i);
-            return { enunciado: q[0], alternativas: q[1].slice(), correta: q[2], resposta: r ? r.alternativa : null };
+            var w = m.tipo === 'julgamento' ? resposta(e, t.id, m.id, i + 20) : null;
+            return { enunciado: q[0], alternativas: q[1].slice(), correta: q[2], resposta: r ? r.alternativa : null,
+              pior: m.tipo === 'julgamento' ? q[3] : null, respostaPior: w ? w.alternativa : null };
           }),
           textos: textos, foto: foto ? foto.foto : null,
           correcoes: e.correcoes.filter(function (x) { return x.tentativaId === t.id && x.modeloId === m.id; }).slice().reverse()
@@ -358,13 +429,17 @@
         var f = feita(e, c.tentativaId, c.modelo);
         if (!f) return erro('A candidata ainda não abriu esta prova.');
         var m = modelo(c.modelo);
-        if (m.tipo !== 'aberta' && m.tipo !== 'redacao') return erro('Só WhatsApp e redação são corrigidos por IA.');
+        if (m.tipo !== 'aberta' && m.tipo !== 'redacao' && m.tipo !== 'simulacao') return erro('Só WhatsApp, redação e simulação são corrigidos por IA.');
         var temTexto = e.respostas.some(function (r) { return r.tentativaId === c.tentativaId && r.modeloId === m.id && String(r.texto || '').trim(); });
         var temFoto = e.fotos.some(function (x) { return x.tentativaId === c.tentativaId && x.modeloId === m.id; });
         if (m.tipo === 'redacao' && !temFoto) return erro('A foto da redação ainda não foi enviada.');
-        if (m.tipo === 'aberta' && !temTexto) return erro('As respostas de WhatsApp ainda estão vazias.');
+        if ((m.tipo === 'aberta' || m.tipo === 'simulacao') && !temTexto) return erro(m.tipo === 'simulacao' ? 'A conversa da simulação ainda está vazia.' : 'As respostas de WhatsApp ainda estão vazias.');
         var notas = [7.5, 6, 8, 7];
-        var crit = m.criterios.map(function (nome, i) { return { nome: nome, nota: notas[i % notas.length], motivo: 'Prévia: correção de exemplo, sem IA.' }; });
+        var crit = m.criterios.map(function (nome, i) {
+          var o = { nome: nome, nota: notas[i % notas.length], motivo: 'Prévia: correção de exemplo, sem IA.' };
+          if (m.tipo === 'simulacao') o.evidencia = 'Prévia: aqui aparece um trecho da resposta da candidata.';
+          return o;
+        });
         var x = { id: 'corr_' + hex(8), tentativaId: c.tentativaId, modeloId: m.id, nota: 7.1, criterios: crit,
           comentario: 'Prévia: no servidor de verdade a IA lê a resposta e explica cada critério.',
           transcricao: m.tipo === 'redacao' ? '(Prévia: aqui aparece o texto transcrito da foto.)' : '', modeloIa: 'previa', criadoEm: agora() };

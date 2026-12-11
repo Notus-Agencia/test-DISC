@@ -48,6 +48,12 @@
     for (var i = 0; i < total; i++) if (!respostas || respostas[String(i)] == null) f.push(i);
     return f;
   }
+  // Escolhas difíceis: situações sem a mais OU sem a menos eficaz (a menos fica na chave i + 20).
+  function faltandoJulgamento(total, respostas) {
+    var f = [];
+    for (var i = 0; i < total; i++) if (!respostas || respostas[String(i)] == null || respostas[String(i + 20)] == null) f.push(i);
+    return f;
+  }
   function chaveToken(codigo) { return PREFIXO_TOKEN + String(codigo || '').toUpperCase(); }
   function linkDisc(codigo) {
     var c = String(codigo || '').toUpperCase();
@@ -93,7 +99,11 @@
     function gravarToken(t) { try { if (t) root.localStorage.setItem(chaveToken(codigo), t); else root.localStorage.removeItem(chaveToken(codigo)); } catch (e) { /* sem armazenamento */ } }
     function msgErro(e) { return (e && e.message) || 'Não deu certo. Tente de novo.'; }
     function caixaErro(msg) { return el('p', { classe: 'provas-erro', role: 'alert', texto: msg }); }
-    function pararRelogio() { if (est.relogio) { root.clearInterval(est.relogio); est.relogio = 0; } }
+    function pararRelogio() {
+      if (est.relogio) { root.clearInterval(est.relogio); est.relogio = 0; }
+      pararRelogioMsg();
+    }
+    function pararRelogioMsg() { if (est.relogioMsg) { root.clearInterval(est.relogioMsg); est.relogioMsg = 0; } }
 
     function telaErro(titulo, msg) {
       pararRelogio();
@@ -166,7 +176,8 @@
           el('span', { classe: 'provas-item__texto' }, [
             el('b', { texto: p.nome }),
             el('small', { texto: p.tipo === 'objetiva' ? p.questoes + ' questões' : (p.tipo === 'aberta' ? p.questoes + ' mensagens' :
-              (p.tipo === 'redacao' ? 'Na folha + foto' : 'Teste de perfil')) })
+              (p.tipo === 'simulacao' ? 'Conversa · ' + p.questoes + ' mensagens' : (p.tipo === 'julgamento' ? p.questoes + ' situações' :
+              (p.tipo === 'redacao' ? 'Na folha + foto' : 'Teste de perfil')))) })
           ]),
           el('span', { classe: 'selo' + (feita ? ' selo--verde' : (p.status === 'andamento' ? ' selo--laranja' : '')), texto: rotuloStatus(p) })
         ]);
@@ -205,6 +216,8 @@
         est.prazoLocal = r.prova.restante != null ? Date.now() + r.prova.restante * 1000 : 0;
         var t = r.prova.tipo;
         if (t === 'objetiva') telaQuestao();
+        else if (t === 'julgamento') telaJulgamento();
+        else if (t === 'simulacao') telaSimulacao(r.prova.restanteMensagem);
         else if (t === 'aberta') telaWhatsapp();
         else if (t === 'redacao') telaRedacao();
         else telaDisc();
@@ -259,7 +272,7 @@
       delete est.pendentes[q];
       est.salvando++;
       marcarSalvo();
-      return api.provasResponder(est.token, est.prova.id, Number(q), resp).then(function (r) {
+      return api.provasResponder(est.token, est.prova.id, resp.questao != null ? resp.questao : Number(q), resp).then(function (r) {
         est.salvando--; est.falhou = false; sincronizar(r.restante); marcarSalvo();
       }, function (e) {
         est.salvando--;
@@ -345,6 +358,161 @@
         ])
       ], 'questao');
       marcarSalvo();
+    }
+
+    // Escolhas difíceis: uma situação por tela; a candidata marca a MAIS e a MENOS eficaz (opções diferentes).
+    function telaJulgamento() {
+      var p = est.prova;
+      var total = p.questoesLista.length;
+      var i = est.atual;
+      var q = p.questoesLista[i];
+      var resp = p.respostas;
+      var erroBox = el('div', { 'aria-live': 'polite' });
+      var L = 'ABCD';
+      function grupo(papel, rotulo) {
+        var chave = String(papel === 'menos' ? i + 20 : i);
+        var outra = String(papel === 'menos' ? i : i + 20);
+        return el('div', { classe: 'provas-escolha provas-escolha--' + papel }, [
+          el('p', { classe: 'provas-escolha__rotulo', id: 'rot-' + papel, texto: rotulo }),
+          el('div', { classe: 'provas-letras', role: 'radiogroup', 'aria-labelledby': 'rot-' + papel }, q.alternativas.map(function (_, j) {
+            var on = resp[chave] === j;
+            var attrs = { classe: 'provas-letra' + (on ? ' provas-letra--on' : ''), type: 'button', role: 'radio',
+              'aria-checked': on ? 'true' : 'false', 'aria-label': rotulo + ': opção ' + L[j], texto: L[j],
+              onclick: function () {
+                resp[chave] = j;
+                if (resp[outra] === j) delete resp[outra]; // a mesma opção não pode ser a mais e a menos eficaz
+                salvar((papel === 'menos' ? 'm' : 'M') + i, { questao: i, alternativa: j, texto: papel });
+                telaJulgamento();
+              } };
+            attrs['data-' + papel] = String(j);
+            return el('button', attrs);
+          }))
+        ]);
+      }
+      var falta = faltandoJulgamento(total, resp);
+      var ultima = i === total - 1;
+      var botaoEnviar = el('button', { classe: 'botao botao--laranja botao--grande botao--bloco', type: 'button', 'data-acao': 'enviar-prova', texto: 'Enviar prova',
+        onclick: function () {
+          if (falta.length && !root.confirm('Faltam ' + falta.length + ' situação(ões) sem as duas marcações. Enviar assim mesmo?')) return;
+          finalizar(botaoEnviar, erroBox);
+        } });
+      var pontos = el('nav', { classe: 'provas-pontos', 'aria-label': 'Situações' });
+      for (var k = 0; k < total; k++) {
+        (function (k) {
+          var feito = falta.indexOf(k) < 0;
+          pontos.appendChild(el('button', { type: 'button', classe: (feito ? 'feito' : '') + (k === i ? ' atual' : ''),
+            'aria-label': 'Situação ' + (k + 1) + (feito ? ' (respondida)' : ''), 'aria-current': k === i ? 'true' : null,
+            texto: String(k + 1), onclick: function () { est.atual = k; telaJulgamento(); } }));
+        })(k);
+      }
+      trocar([
+        topoProva(),
+        el('section', { classe: 'caixa provas-caixa' }, [
+          el('p', { classe: 'provas-sobre', texto: 'Situação ' + (i + 1) + ' de ' + total }),
+          el('div', { classe: 'provas-barra' }, el('i', { style: 'width:' + Math.round((i + 1) * 100 / total) + '%' })),
+          el('h1', { classe: 'provas-enunciado', texto: q.enunciado }),
+          el('p', { classe: 'subtitulo', texto: 'Todas as opções são educadas. Marque a que resolve MELHOR e a que resolve PIOR.' }),
+          el('ol', { classe: 'provas-opcoes-lista' }, q.alternativas.map(function (alt, j) {
+            return el('li', null, [el('span', { classe: 'provas-op__letra', texto: L[j] }), el('span', { texto: alt })]);
+          })),
+          grupo('mais', 'Mais eficaz'),
+          grupo('menos', 'Menos eficaz'),
+          el('div', { classe: 'provas-nav' }, [
+            el('button', { classe: 'botao botao--claro botao--grande', type: 'button', disabled: i === 0, texto: 'Anterior',
+              onclick: function () { est.atual = i - 1; telaJulgamento(); } }),
+            ultima ? el('span') : el('button', { classe: 'botao botao--principal botao--grande', type: 'button', 'data-acao': 'proxima', texto: 'Próxima',
+              onclick: function () { est.atual = i + 1; telaJulgamento(); } })
+          ]),
+          pontos,
+          ultima ? botaoEnviar : el('button', { classe: 'botao botao--link', type: 'button', texto: 'Terminei: enviar prova', onclick: function () {
+            est.atual = total - 1; telaJulgamento();
+          } }),
+          erroBox
+        ])
+      ], 'questao');
+      marcarSalvo();
+    }
+
+    // Simulação: conversa estilo WhatsApp com roteiro fixo. Uma mensagem por vez; cada resposta tem até 2 min (relógio
+    // no servidor). Colar texto fica bloqueado. Quando o tempo da mensagem acaba, o que estiver escrito é enviado.
+    function telaSimulacao(restanteMsg) {
+      var p = est.prova;
+      var total = p.questoes;
+      var n = 0;
+      while (p.textos[String(n)] != null) n++;
+      if (restanteMsg != null) est.prazoMsg = Date.now() + restanteMsg * 1000;
+      var erroBox = el('div', { 'aria-live': 'polite' });
+      var conversa = el('div', { classe: 'provas-chat', 'aria-live': 'polite' });
+      var cenario = '';
+      p.mensagens.forEach(function (msg, k) {
+        var c = msg && typeof msg === 'object' ? msg.cenario : '';
+        var txt = msg && typeof msg === 'object' ? msg.texto : String(msg);
+        if (c && c !== cenario) { cenario = c; conversa.appendChild(el('p', { classe: 'provas-cenario', texto: c })); }
+        conversa.appendChild(el('div', { classe: 'provas-balao', 'data-msg': String(k) }, [el('small', { texto: 'Paciente' }), el('span', { texto: txt })]));
+        if (p.textos[String(k)] != null) {
+          conversa.appendChild(el('div', { classe: 'provas-balao provas-balao--eu' }, [el('small', { texto: 'Você' }), el('span', { texto: p.textos[String(k)] })]));
+        }
+      });
+      var corpo = [el('h1', { classe: 'titulo-pagina', texto: 'Converse com a paciente' }),
+        el('p', { classe: 'subtitulo', texto: 'Responda como no WhatsApp da clínica. A próxima mensagem chega depois da sua resposta.' }),
+        conversa];
+      pararRelogioMsg();
+      if (n < total) {
+        var area = el('textarea', { classe: 'entrada provas-texto', id: 'provas-sim-texto', maxlength: '2000', rows: '5',
+          'aria-label': 'Sua resposta para a mensagem ' + (n + 1), placeholder: 'Escreva sua resposta…',
+          oninput: function () { est.rascunho = area.value; },
+          onpaste: function (ev) { ev.preventDefault(); avisar('Colar texto está desativado nesta prova. Escreva a sua resposta.'); },
+          ondrop: function (ev) { ev.preventDefault(); } });
+        area.value = est.rascunho || '';
+        var relMsg = el('span', { id: 'provas-relogio-msg', classe: 'provas-relogio', role: 'timer', 'aria-label': 'Tempo para esta resposta' });
+        var enviando = false;
+        var botao = el('button', { classe: 'botao botao--laranja botao--grande botao--bloco', type: 'button', 'data-acao': 'responder', texto: 'Enviar resposta',
+          onclick: function () { responderMsg(false); } });
+        var responderMsg = function (porTempo) {
+          if (enviando) return;
+          if (!porTempo && !area.value.trim()) { avisar('Escreva a sua resposta antes de enviar.'); return; }
+          enviando = true; botao.disabled = true; pararRelogioMsg();
+          var texto = area.value;
+          api.provasResponder(est.token, p.id, n, { texto: texto }).then(function (r) {
+            p.textos[String(n)] = texto.trim() ? texto : '(sem resposta)';
+            est.rascunho = '';
+            sincronizar(r.restante);
+            if (r.proxima) p.mensagens.push(r.proxima);
+            telaSimulacao(r.restanteMensagem);
+          }, function (e) {
+            var x = e && e.resposta;
+            if (x && x.jaRespondida) { est.rascunho = ''; abrir(p.id); return; }
+            if (x && (x.enviada || x.semAcesso)) { tratar(e); return; }
+            enviando = false; botao.disabled = false;
+            while (erroBox.firstChild) erroBox.removeChild(erroBox.firstChild);
+            erroBox.appendChild(caixaErro(msgErro(e) + ' Toque em "Enviar resposta" de novo.'));
+          });
+        };
+        var tick = function () {
+          var r = Math.max(0, (est.prazoMsg - Date.now()) / 1000);
+          relMsg.textContent = 'Responda em ' + formatarTempo(r);
+          relMsg.classList.toggle('provas-relogio--fim', r < 30);
+          if (r <= 0) responderMsg(true);
+        };
+        corpo.push(el('div', { classe: 'provas-sim-resposta' }, [
+          el('div', { classe: 'provas-sim-topo' }, [el('small', { texto: 'Mensagem ' + (n + 1) + ' de ' + total }), relMsg]),
+          area,
+          el('small', { classe: 'campo__ajuda', texto: 'Colar texto está desativado.' }),
+          botao
+        ]));
+        tick();
+        est.relogioMsg = root.setInterval(tick, 500);
+      } else {
+        var botaoFim = el('button', { classe: 'botao botao--laranja botao--grande botao--bloco', type: 'button', 'data-acao': 'enviar-prova', texto: 'Enviar prova',
+          onclick: function () { finalizar(botaoFim, erroBox); } });
+        corpo.push(el('p', { classe: 'provas-sobre', texto: 'Conversa encerrada. Envie a prova.' }), botaoFim);
+      }
+      corpo.push(erroBox);
+      trocar([topoProva(), el('section', { classe: 'caixa provas-caixa' }, corpo)], 'simulacao');
+      var a = doc.getElementById('provas-sim-texto');
+      if (a && n > 0) a.focus();
+      var fimConversa = conversa.lastChild;
+      if (fimConversa && fimConversa.scrollIntoView) fimConversa.scrollIntoView({ block: 'nearest' });
     }
 
     // WhatsApp: mensagens da paciente + resposta em texto (salva sozinha 1 s depois de parar de digitar).
@@ -478,7 +646,7 @@
   }
 
   var DISC_PROVAS_RESPOSTA = { codigoDaUrl: codigoDaUrl, formatarTempo: formatarTempo, medidasFoto: medidasFoto, rotuloStatus: rotuloStatus,
-    faltando: faltando, chaveToken: chaveToken, linkDisc: linkDisc };
+    faltando: faltando, faltandoJulgamento: faltandoJulgamento, chaveToken: chaveToken, linkDisc: linkDisc };
   if (typeof module !== 'undefined' && module.exports) module.exports = DISC_PROVAS_RESPOSTA;
   else {
     root.DISC_PROVAS_RESPOSTA = DISC_PROVAS_RESPOSTA;
