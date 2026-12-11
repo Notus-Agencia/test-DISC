@@ -199,14 +199,15 @@ test('o cliente não tem chave secreta nem supabase-js; config.js só com a chav
   assert.ok(!/service_role|sb_secret_|createClient\(/.test(fonte));
   const cfg = require('../vagas/js/config.js');
   assert.equal(cfg.MODO, 'supabase');
-  assert.match(cfg.SUPABASE_ANON_KEY, /^sb_publishable_/);
-  assert.match(cfg.SUPABASE_URL, /^https:\/\/[a-z0-9]+\.supabase\.co$/);
+  // Banco na VPS (11/12/2026): a chave pública é um JWT com papel "anon" (nunca service_role).
+  const partes = cfg.SUPABASE_ANON_KEY.split('.');
+  assert.equal(partes.length, 3, 'chave pública do banco da VPS (JWT anon)');
+  assert.equal(JSON.parse(Buffer.from(partes[1], 'base64url').toString()).role, 'anon');
+  assert.equal(cfg.SUPABASE_URL, 'https://api.gestaosemcaos.com.br');
   const texto = fs.readFileSync(path.join(__dirname, '..', 'vagas', 'js', 'config.js'), 'utf8');
-  assert.ok(!/sb_secret_|eyJhbGciOi/.test(texto), 'nenhum segredo nem JWT em config.js');
+  assert.ok(!/sb_secret_/.test(texto), 'nenhum segredo em config.js');
   assert.match(texto, /SUPABASE_ANON_KEY\s*[:=]\s*['"][^'"]+['"]/, 'linha que a Pages Function (/v/) lê');
-  // A mesma chave pública e o mesmo projeto do DISC.
-  const disc = fs.readFileSync(path.join(__dirname, '..', 'js', 'config.js'), 'utf8');
-  assert.ok(disc.includes(cfg.SUPABASE_URL) && disc.includes(cfg.SUPABASE_ANON_KEY));
+  // Migração por fases (plano de 25/11): o Vagas foi para o banco da VPS antes do DISC (Fase 4); o DISC ainda aponta para a nuvem.
 });
 
 test('foto: grava e apaga direto no Storage com o login da pessoa; URL assinada pela Edge Function; contatoPessoa traz fotoUrl', async () => {

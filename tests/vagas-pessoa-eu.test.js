@@ -53,7 +53,7 @@ test('eu.html e os scripts da área: CSP, ordem dos scripts, nada inline, sem in
   const scripts = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(scripts.slice(-6), SCRIPTS.slice(0, 1).concat(SCRIPTS.slice(2), ['js/eu.js']), 'telas antes, eu.js por último');
   for (const base of ['js/ui-area.js', 'js/pecas-pessoa.js', 'js/conversa.js', 'js/textos-conta.js']) assert.ok(scripts.includes(base), base);
-  assert.match(html, /img-src 'self' data: blob: https:\/\/tevpqngqzxcswmticjnr\.supabase\.co/, 'a foto (blob e URL assinada) precisa da CSP (só o projeto)');
+  assert.match(html, /img-src 'self' data: blob: https:\/\/api\.gestaosemcaos\.com\.br/, 'a foto (blob e URL assinada) precisa da CSP (só o projeto)');
   assert.match(html, /<title>[^<]*\| Vagas sem Caos<\/title>/);
   assert.ok(!/notus|icone\.svg/i.test(html.replace(/comum\/notus\.css/g, '')), 'nada da Notus na tela');
 });

@@ -147,7 +147,7 @@ test('G4: telefones da semente com DDD que não existe (23) e códigos de selo s
 });
 
 test('CSP: sem curinga *.supabase.co (só o projeto) nas páginas e sem unsafe-inline no _headers', () => {
-  const PROJETO = 'https://tevpqngqzxcswmticjnr.supabase.co';
+  const PROJETO = 'https://api.gestaosemcaos.com.br';
   for (const p of fs.readdirSync(path.join(RAIZ, 'vagas')).filter((f) => f.endsWith('.html'))) {
     const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(ler('vagas/' + p))[1];
     assert.ok(!csp.includes('*.supabase.co'), p);

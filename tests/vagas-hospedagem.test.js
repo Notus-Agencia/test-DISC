@@ -27,7 +27,7 @@ test.before(async () => { mod = await import(pathToFileURL(ARQ_FUNCAO).href); })
 
 test('nomes fixos: RPC, URL do Supabase e exportações do handler', () => {
   assert.equal(mod.RPC_ANUNCIO, 'vagas_anuncio_publico');
-  assert.equal(mod.SUPABASE_URL, 'https://tevpqngqzxcswmticjnr.supabase.co');
+  assert.equal(mod.SUPABASE_URL, 'https://api.gestaosemcaos.com.br');
   assert.equal(typeof mod.onRequestGet, 'function');
   assert.equal(mod.onRequestHead, mod.onRequestGet);
 });
@@ -208,9 +208,9 @@ test('_headers: CSP sem script de fora (exceto Turnstile), Supabase liberado, ca
   const dir = {};
   csp.split(';').map((x) => x.trim()).filter(Boolean).forEach((x) => { const p = x.split(/\s+/); dir[p[0]] = p.slice(1); });
   assert.deepEqual(dir['script-src'], ["'self'", 'https://challenges.cloudflare.com']);
-  assert.ok(dir['connect-src'].includes('https://tevpqngqzxcswmticjnr.supabase.co'));
+  assert.ok(dir['connect-src'].includes('https://api.gestaosemcaos.com.br'));
   assert.ok(!dir['connect-src'].includes('https://*.supabase.co'), 'só o projeto, não qualquer *.supabase.co');
-  assert.ok(dir['img-src'].includes('https://tevpqngqzxcswmticjnr.supabase.co'), 'foto da pessoa (URL assinada do Storage, só depois do Combinou)');
+  assert.ok(dir['img-src'].includes('https://api.gestaosemcaos.com.br'), 'foto da pessoa (URL assinada do Storage, só depois do Combinou)');
   assert.ok(!dir['img-src'].includes('https://*.supabase.co'));
   assert.deepEqual(dir['frame-ancestors'], ["'none'"]);
   assert.deepEqual(dir['object-src'], ["'none'"]);

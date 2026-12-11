@@ -36,8 +36,8 @@ test('index.html: CSP fechada, sem script inline, redirecionamento antes de tudo
   assert.deepEqual(dir['object-src'], ["'none'"]);
   // No modo supabase a tela fala com o projeto (fetch) e mostra a foto assinada (img): a meta libera só o projeto exato (o mesmo
   // do _headers), nunca qualquer *.supabase.co (onde a meta é a única CSP: cópia do GitHub Pages e servidor local).
-  assert.deepEqual(dir['connect-src'], ["'self'", 'https://tevpqngqzxcswmticjnr.supabase.co']);
-  assert.ok(dir['img-src'].includes('https://tevpqngqzxcswmticjnr.supabase.co') && dir['img-src'].includes('blob:'));
+  assert.deepEqual(dir['connect-src'], ["'self'", 'https://api.gestaosemcaos.com.br']);
+  assert.ok(dir['img-src'].includes('https://api.gestaosemcaos.com.br') && dir['img-src'].includes('blob:'));
   assert.equal([...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>/g)].length, 0, 'sem <script> inline');
   assert.ok(!/\son[a-z]+=/.test(html), 'sem atributos on*');
   assert.ok(html.indexOf('js/endereco.js') < html.indexOf('<link rel="stylesheet"'), 'o redirecionamento vem antes do CSS');
@@ -87,7 +87,10 @@ test('o site de vagas não carrega segredos nem o código do DISC', () => {
   assert.ok(arquivos.length >= 6);
   for (const a of arquivos) {
     const t = fs.readFileSync(a, 'utf8');
-    assert.ok(!/sb_secret_[A-Za-z0-9_-]{8,}|eyJhbGciOiJ[A-Za-z0-9_-]{20,}|re_[A-Za-z0-9]{16,}/.test(t), a + ': parece uma chave secreta');
+    const jwts = t.match(/eyJhbGciOiJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g) || [];
+    // Só a chave pública (papel anon) do banco da VPS pode aparecer; qualquer outro JWT é segredo.
+    for (const j of jwts) assert.equal(JSON.parse(Buffer.from(j.split('.')[1], 'base64url').toString()).role, 'anon', a + ': JWT que não é a chave pública');
+    assert.ok(!/sb_secret_[A-Za-z0-9_-]{8,}|re_[A-Za-z0-9]{16,}/.test(t), a + ': parece uma chave secreta');
     assert.ok(!/\.\.\/(js|assets)\//.test(t), a + ' não pode depender de arquivos fora de vagas/');
   }
 });

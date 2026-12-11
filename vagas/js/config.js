@@ -15,8 +15,8 @@
 (function (root) {
   var CONFIG = {
     MODO: 'supabase',
-    SUPABASE_URL: 'https://tevpqngqzxcswmticjnr.supabase.co',
-    SUPABASE_ANON_KEY: 'sb_publishable_8B735nOKFWn-CC8dYpr1sg_RQs5y_W-',
+    SUPABASE_URL: 'https://api.gestaosemcaos.com.br',
+    SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk1NTg1NDM2LCJleHAiOjIxMTA5NDU0MzZ9.8ZfSxLvlAz8tGjYgEAECdPAQ43YKbuNE6PbX5_Ao7XQ',
     SITE_URL: 'https://vagas.gestaosemcaos.com.br',
     TURNSTILE_SITE_KEY: '',
     VERSAO_TERMOS: '2026-10-13'

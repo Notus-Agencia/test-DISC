@@ -18,7 +18,7 @@
 //   cabecalhosHtml(status, cache) -> cabeçalhos da resposta (os de vagas/_headers NÃO valem para Functions)
 
 export const RPC_ANUNCIO = 'vagas_anuncio_publico';            // nome registrado pelo agente fundacao na mesa
-export const SUPABASE_URL = 'https://tevpqngqzxcswmticjnr.supabase.co';
+export const SUPABASE_URL = 'https://api.gestaosemcaos.com.br';
 export const NOME_SITE = 'Vagas sem Caos';
 export const IMAGEM_OG = '/comum/marca/vsc-logo-email.png';     // PNG (o WhatsApp não mostra SVG)
 export const CACHE_SEGUNDOS = 120;                               // prévia pode atrasar até 2 min depois de editar
