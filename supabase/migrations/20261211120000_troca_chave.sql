@@ -61,3 +61,5 @@ revoke all on function public.chave_pedir(text, text) from public;
 revoke all on function public.chave_estado(bigint) from public;
 grant execute on function public.chave_pedir(text, text) to authenticated;
 grant execute on function public.chave_estado(bigint) to authenticated;
+revoke execute on function public.chave_pedir(text, text) from anon;
+revoke execute on function public.chave_estado(bigint) from anon;
