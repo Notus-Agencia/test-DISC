@@ -9747,6 +9747,8 @@
         estado.bancoFaltando = resp && Array.isArray(resp.faltando) ? resp.faltando.map(String) : [];
         // Grupo Vagas: só aparece com a migração do Vagas no banco (js/admin-vagas.js).
         if (root.DISC_ADMIN_VAGAS) { root.DISC_ADMIN_VAGAS.bancoConferido(resp); if (estado.token) aplicarPapel(); }
+        // Aba Provas presenciais: só aparece se o banco tem as RPCs das provas (uma chamada só de leitura, sem nada na tela se falhar).
+        if (root.DISC_ADMIN_PROVAS && estado.token) root.DISC_ADMIN_PROVAS.conferirBanco(estado.token, function () { if (estado.token) aplicarPapel(); });
         if (!msg || !estado.token) return;
         $('faixa-banco-texto').textContent = msg;
         // O que deixa de funcionar e o que fazer (copiar a lista para quem aplica / ver em Conexões).

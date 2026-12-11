@@ -130,7 +130,7 @@ test('painel: média só das provas com nota (DISC fora), ranking com corte 50% 
   assert.match(txt, /1\. Bia \(crachá 1\) · média 9,0 · PASSOU · faltam 1 nota/);
   assert.match(txt, /2\. Ana \(crachá 3\) · média 4,5 · abaixo do corte/);
   assert.equal(AP.linkSessao({ origin: 'https://x.com', pathname: '/painel/admin.html' }, 'ABC234'), 'https://x.com/painel/provas.html?s=ABC234');
-  assert.equal(AP.disponivel({ discApi: API, supabase: true }), true);
+  assert.equal(AP.disponivel({ discApi: API, supabase: true }), false, 'Supabase: só depois de conferir o banco');
   assert.equal(AP.disponivel({ discApi: API, simulada: true, local: { search: '' } }), false, 'prévia só com ?provas=1');
   assert.equal(AP.disponivel({ discApi: API, simulada: true, local: { search: '?provas=1' } }), true);
 });
