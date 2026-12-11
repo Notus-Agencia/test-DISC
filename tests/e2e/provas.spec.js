@@ -30,7 +30,7 @@ test.describe('Provas presenciais', () => {
     await expect(page.locator('.provas-item')).toHaveCount(8);
 
     await page.click('[data-prova="informatica"]');
-    await expect(page.locator('#provas-relogio')).toHaveText(/^[45]:\d\d$/);
+    await expect(page.locator('#provas-relogio')).toHaveText(/^[78]:\d\d$/);
     await expect(page.locator('.provas-sobre')).toHaveText('Questão 1 de 3');
     await page.click('[data-alternativa="1"]');
     await expect(page.locator('#provas-salvo')).toHaveText('Salvo');
@@ -62,10 +62,10 @@ test.describe('Provas presenciais', () => {
     await cel.goto('/provas.html?s=TESTE2');
     await cel.evaluate(async () => {
       const e = await DISC_API.provasEntrar('TESTE2', 'Bia Lima', '3');
-      await DISC_API.provasAbrir(e.token, 'gerais');
-      await DISC_API.provasResponder(e.token, 'gerais', 0, { alternativa: 0 });
-      await DISC_API.provasResponder(e.token, 'gerais', 1, { alternativa: 2 });
-      await DISC_API.provasFinalizar(e.token, 'gerais');
+      await DISC_API.provasAbrir(e.token, 'emocional');
+      await DISC_API.provasResponder(e.token, 'emocional', 0, { alternativa: 1 });
+      await DISC_API.provasResponder(e.token, 'emocional', 1, { alternativa: 0 });
+      await DISC_API.provasFinalizar(e.token, 'emocional');
     });
     const page = await context.newPage();
     await page.goto('/admin.html?provas=1');
@@ -81,7 +81,9 @@ test.describe('Provas presenciais', () => {
     const linha = page.locator('tr', { hasText: 'Bia Lima' });
     await expect(linha).toContainText('10,0');
     await expect(page.locator('.ap-ranking .ap-passou')).toContainText('Bia Lima');
-    await linha.locator('[data-modelo="gerais"]').click();
+    await expect(page.locator('.ap-ranking .ap-passou [data-destaque="emocional"]')).toHaveText('Int. emocional 10,0');
+    await expect(page.locator('.ap-ranking .ap-passou [data-destaque="recepcao"]')).toBeVisible();
+    await linha.locator('[data-modelo="emocional"]').click();
     await expect(page.locator('#provas-detalhe')).toContainText('2 de 2 acertos');
     await page.fill('#provas-nota-ajuste', '4');
     await page.click('#provas-salvar-nota');

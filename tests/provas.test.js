@@ -39,6 +39,9 @@ test('prévia: entrar, abrir, responder, enviar; candidata não vê gabarito; pa
   const sim = SIM.criar({ latenciaMs: 0, armazenamento: memoria(), agora: () => agora });
   const pub = await sim.provasSessaoPublica(MOTOR.SESSAO_DEMO);
   assert.equal(pub.provas.length, 8);
+  assert.deepEqual(pub.provas.map((p) => p.id), ['emocional', 'recepcao', 'portugues', 'matematica', 'informatica', 'whatsapp', 'redacao', 'disc'],
+    'sem Excel e sem Conhecimentos gerais; provas voltadas para recepção');
+  assert.ok(pub.provas.filter((p) => p.tipo === 'objetiva').every((p) => p.minutos === 8), 'objetivas com 8 minutos');
   await assert.rejects(sim.provasEntrar(MOTOR.SESSAO_DEMO, 'Ana', '12'), /nome e sobrenome/);
   await assert.rejects(sim.provasEntrar(MOTOR.SESSAO_DEMO, 'Ana Souza', 'x'), /crachá/);
   const ent = await sim.provasEntrar(MOTOR.SESSAO_DEMO, 'Ana Souza', '012');
@@ -49,7 +52,7 @@ test('prévia: entrar, abrir, responder, enviar; candidata não vê gabarito; pa
   await assert.rejects(sim.provasEntrar(MOTOR.SESSAO_DEMO, 'Bia Lima', '12'), /crachá já está em uso/);
 
   const ab = await sim.provasAbrir(ent.token, 'informatica');
-  assert.equal(ab.prova.restante, 300);
+  assert.equal(ab.prova.restante, 480);
   assert.ok(!JSON.stringify(ab).includes('correta'), 'gabarito não sai para a candidata');
   const gab = MOTOR.MODELOS.find((m) => m.id === 'informatica').questoes.map((q) => q[2]);
   await sim.provasResponder(ent.token, 'informatica', 0, { alternativa: gab[0] });
@@ -60,7 +63,7 @@ test('prévia: entrar, abrir, responder, enviar; candidata não vê gabarito; pa
 
   // Relógio do servidor: passou do prazo -> fecha sozinha pelo tempo.
   await sim.provasAbrir(ent.token, 'recepcao');
-  agora += 6 * 60 * 1000;
+  agora += 9 * 60 * 1000;
   await assert.rejects(sim.provasResponder(ent.token, 'recepcao', 0, { alternativa: 1 }), /tempo desta prova acabou/);
   const est = await sim.provasEstado(ent.token);
   assert.equal(est.provas.find((p) => p.id === 'recepcao').status, 'enviada');
@@ -89,9 +92,10 @@ test('prévia: entrar, abrir, responder, enviar; candidata não vê gabarito; pa
   assert.equal(p2.tentativas[0].provas.informatica.nota, 8);
   assert.equal(p2.tentativas[0].provas.redacao.nota, 7.1);
 
-  const nova = await sim.provasCriarSessao(login.token, { nome: 'Turma B', provas: ['gerais', 'disc'], discCodigo: 'sel1' });
+  const nova = await sim.provasCriarSessao(login.token, { nome: 'Turma B', provas: ['portugues', 'disc'], discCodigo: 'sel1' });
   assert.match(nova.sessao.codigo, /^[A-HJ-NP-Z2-9]{6}$/);
-  assert.deepEqual(nova.sessao.provas, ['gerais', 'disc']);
+  assert.deepEqual(nova.sessao.provas, ['portugues', 'disc']);
+  await assert.rejects(sim.provasCriarSessao(login.token, { nome: 'Turma C', provas: ['excel'] }));
   await sim.provasSessaoStatus(login.token, nova.sessao.id, 'encerrada');
   await assert.rejects(sim.provasSessaoPublica(nova.sessao.codigo), /encerrada/);
   await sim.provasExcluirSessao(login.token, nova.sessao.id);
@@ -125,6 +129,11 @@ test('painel: média só das provas com nota (DISC fora), ranking com corte 50% 
   assert.equal(r[0].passou, true);
   assert.equal(r[0].faltam, 1);
   assert.equal(r[1].passou, false);
+  assert.deepEqual(r[0].destaques, [], 'sem as provas de destaque na sessão, nada a destacar');
+  const provas2 = [{ id: 'redacao', tipo: 'redacao' }, { id: 'emocional', tipo: 'objetiva' }, { id: 'recepcao', tipo: 'objetiva' }];
+  assert.deepEqual(AP.destaquesDa({ provas: { emocional: { nota: 8 }, redacao: { nota: null } } }, provas2), [
+    { id: 'emocional', rotulo: 'Int. emocional', nota: 8 }, { id: 'recepcao', rotulo: 'Recepção', nota: null },
+    { id: 'redacao', rotulo: 'Redação', nota: null }]);
   const txt = AP.textoResultado({ sessao: { nome: 'Turma', vaga: 'Recepcionista', data: '2026-12-10' }, provas, tentativas });
   assert.match(txt, /^Resultado: Turma \(Recepcionista\) · 10\/12\/2026/);
   assert.match(txt, /1\. Bia \(crachá 1\) · média 9,0 · PASSOU · faltam 1 nota/);

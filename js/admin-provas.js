@@ -10,7 +10,7 @@
  * Na prévia (API simulada) só aparece com ?provas=1 (a demonstração do DISC continua igual) e usa questões FICTÍCIAS.
  * Ganchos em js/admin.js: abasDoPapel(…, provas) põe a aba; mostrarAba chama mostrar(vista, ctx) e parar() ao sair;
  * renderizarTudo chama esquecer(). ctx = {token(), avisar, confirmar, sessaoExpirou, simulada}.
- * Funções puras exportadas para os testes: mediaDa, ranking, textoResultado, linkSessao, formatarNota, previaLigada.
+ * Funções puras exportadas para os testes: mediaDa, destaquesDa, ranking, textoResultado, linkSessao, formatarNota, previaLigada.
  */
 (function (root) {
   'use strict';
@@ -39,11 +39,21 @@
     });
     return { media: n ? Math.round(soma * 10 / n) / 10 : null, notas: n, faltam: ps.length - n };
   }
+  // Notas que o dono mais quer ver no ranking (só as provas que a sessão tem): postura e comunicação.
+  var DESTAQUES = [['emocional', 'Int. emocional'], ['recepcao', 'Recepção'], ['whatsapp', 'WhatsApp'], ['redacao', 'Redação']];
+  function destaquesDa(tentativa, provas) {
+    var ids = (provas || []).map(function (p) { return p.id; });
+    return DESTAQUES.filter(function (d) { return ids.indexOf(d[0]) >= 0; }).map(function (d) {
+      var f = tentativa.provas && tentativa.provas[d[0]];
+      return { id: d[0], rotulo: d[1], nota: f && f.nota != null && isFinite(f.nota) ? Number(f.nota) : null };
+    });
+  }
   // Ordena pela média (maior primeiro; sem nota no fim) e marca o corte de 50%.
   function ranking(tentativas, provas) {
     return (tentativas || []).map(function (t) {
       var m = mediaDa(t, provas);
-      return { id: t.id, nome: t.nome, cracha: t.cracha, media: m.media, faltam: m.faltam, passou: m.media != null && m.media >= CORTE };
+      return { id: t.id, nome: t.nome, cracha: t.cracha, media: m.media, faltam: m.faltam, passou: m.media != null && m.media >= CORTE,
+        destaques: destaquesDa(t, provas) };
     }).sort(function (a, b) {
       if (a.media == null && b.media == null) return Number(a.cracha) - Number(b.cracha);
       if (a.media == null) return 1;
@@ -323,7 +333,10 @@
         ol.appendChild(el('li', { classe: 'ap-corte', 'aria-hidden': 'true', texto: 'Linha de corte · média 5,0' }));
       }
       ol.appendChild(el('li', { classe: x.passou ? 'ap-passou' : 'ap-abaixo' }, [
-        el('span', { texto: x.nome + ' · crachá ' + x.cracha }),
+        el('span', null, [el('span', { texto: x.nome + ' · crachá ' + x.cracha }),
+          x.destaques.length ? el('span', { classe: 'ap-destaques' }, x.destaques.map(function (d) {
+            return el('span', { 'data-destaque': d.id }, [d.rotulo + ' ', el('b', { classe: 'tabular', texto: formatarNota(d.nota) })]);
+          })) : null]),
         x.faltam ? el('small', { texto: 'faltam ' + x.faltam + ' nota' + (x.faltam === 1 ? '' : 's') }) : null,
         el('b', { classe: 'tabular', texto: formatarNota(x.media) })
       ]));
@@ -435,7 +448,7 @@
   }
 
   var DISC_ADMIN_PROVAS = { mostrar: mostrar, conferirBanco: conferirBanco, parar: parar, esquecer: esquecer, disponivel: disponivel, previaLigada: previaLigada,
-    mediaDa: mediaDa, ranking: ranking, textoResultado: textoResultado, linkSessao: linkSessao, formatarNota: formatarNota, CORTE: CORTE };
+    mediaDa: mediaDa, destaquesDa: destaquesDa, ranking: ranking, textoResultado: textoResultado, linkSessao: linkSessao, formatarNota: formatarNota, CORTE: CORTE };
   if (typeof module !== 'undefined' && module.exports) module.exports = DISC_ADMIN_PROVAS;
   else root.DISC_ADMIN_PROVAS = DISC_ADMIN_PROVAS;
 })(typeof self !== 'undefined' ? self : this);

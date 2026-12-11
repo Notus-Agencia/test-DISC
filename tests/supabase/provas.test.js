@@ -59,6 +59,7 @@ test.before(async () => {
     await db.query(PREPARO_SUPABASE);
     await db.query(ler('20261005120000_disc'));
     await db.query(ler('20261210120000_provas_presenciais'));
+    await db.query(ler('20261211120000_provas_recepcao'));
     await db.query("insert into auth.users (id, email) values ($1, 'admin@x.com'), ($2, 'outro@x.com')", [ADMIN, OUTRO]);
     await db.query('insert into public.admins (user_id, nome) values ($1, $2) on conflict do nothing', [ADMIN, 'Admin']);
     // Questões fictícias: 3 na "informatica" (gabarito 1, 0, 3).
@@ -146,7 +147,7 @@ test('objetiva: abre (relógio no servidor), responde, envia; nota = acertos/tot
   assert.equal(ab.ok, true, JSON.stringify(ab));
   assert.equal(ab.prova.questoesLista.length, 3);
   assert.ok(!JSON.stringify(ab).includes('correta'));
-  assert.ok(ab.prova.restante > 290 && ab.prova.restante <= 300);
+  assert.ok(ab.prova.restante > 470 && ab.prova.restante <= 480, "8 minutos");
   assert.equal((await rpc('anon', '', 'provas_responder', [token, 'informatica', 0, 1, null])).ok, true);
   assert.equal((await rpc('anon', '', 'provas_responder', [token, 'informatica', 1, 2, null])).ok, true);
   assert.equal((await rpc('anon', '', 'provas_responder', [token, 'informatica', 2, 3, null])).ok, true);
@@ -222,5 +223,14 @@ test('sessão encerrada: não entra ninguém novo; excluir apaga tudo em cascata
 test('migração idempotente: rodar de novo não dá erro nem duplica o catálogo', async () => {
   exigirBanco();
   await db.query(ler('20261210120000_provas_presenciais'));
-  assert.equal((await db.query('select count(*)::int as n from public.provas_modelos')).rows[0].n, 8);
+  await db.query(ler('20261211120000_provas_recepcao'));
+  assert.equal((await db.query('select count(*)::int as n from public.provas_modelos')).rows[0].n, 10);
+  const ativos = (await db.query('select id, minutos from public.provas_modelos where ativo order by ordem')).rows;
+  assert.deepEqual(ativos.map((m) => m.id), ['emocional', 'recepcao', 'portugues', 'matematica', 'informatica', 'whatsapp', 'redacao', 'disc'],
+    'Excel e Conhecimentos gerais desativados (nada apagado)');
+  assert.ok(ativos.slice(0, 5).every((m) => m.minutos === 8));
+  const crit = (await db.query("select criterios from public.provas_modelos where id = 'redacao'")).rows[0].criterios;
+  assert.ok(crit.includes('Educação e elegância na comunicação') && crit.some((c) => /^Inteligência emocional/.test(c)));
+  assert.match((await rpc('authenticated', ADMIN, 'provas_criar_sessao', [{ nome: 'X', provas: ['excel'] }])).erro || '', /.+/,
+    'prova desativada não entra em sessão nova');
 });
