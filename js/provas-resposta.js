@@ -103,7 +103,10 @@
       if (est.relogio) { root.clearInterval(est.relogio); est.relogio = 0; }
       pararRelogioMsg();
     }
-    function pararRelogioMsg() { if (est.relogioMsg) { root.clearInterval(est.relogioMsg); est.relogioMsg = 0; } }
+    function pararRelogioMsg() {
+      if (est.relogioMsg) { root.clearInterval(est.relogioMsg); est.relogioMsg = 0; }
+      if (est.esperaPaciente) { root.clearTimeout(est.esperaPaciente); est.esperaPaciente = 0; }
+    }
 
     function telaErro(titulo, msg) {
       pararRelogio();
@@ -440,7 +443,7 @@
       var total = p.questoes;
       var n = 0;
       while (p.textos[String(n)] != null) n++;
-      if (restanteMsg != null) est.prazoMsg = Date.now() + restanteMsg * 1000;
+      est.prazoMsg = restanteMsg != null ? Date.now() + restanteMsg * 1000 : 0;
       var erroBox = el('div', { 'aria-live': 'polite' });
       var conversa = el('div', { classe: 'provas-chat', 'aria-live': 'polite' });
       var cenario = '';
@@ -457,8 +460,29 @@
         el('p', { classe: 'subtitulo', texto: 'Responda como no WhatsApp da clínica. A próxima mensagem chega depois da sua resposta.' }),
         conversa];
       pararRelogioMsg();
-      if (n < total) {
-        var area = el('textarea', { classe: 'entrada provas-texto', id: 'provas-sim-texto', maxlength: '2000', rows: '5',
+      if (n < total && p.mensagens.length <= n) {
+        // A paciente (IA) está escrevendo a próxima mensagem; o relógio da resposta só começa quando ela chega.
+        conversa.appendChild(el('div', { classe: 'provas-balao provas-digitando', id: 'provas-digitando', role: 'status' },
+          [el('small', { texto: 'Paciente' }), el('span', { texto: 'digitando…' })]));
+        var qPend = n;
+        if (est.gerando !== p.id + ':' + qPend) {
+          est.gerando = p.id + ':' + qPend;
+          api.provasPaciente(est.token, p.id, qPend).then(function (r) {
+            est.gerando = '';
+            if (est.prova !== p) return;
+            if (p.mensagens.length === qPend && r.mensagem) p.mensagens.push(r.mensagem);
+            telaSimulacao(r.restanteMensagem);
+          }, function (e) {
+            est.gerando = '';
+            var x = e && e.resposta;
+            if (x && (x.enviada || x.semAcesso)) { tratar(e); return; }
+            if (est.prova !== p) return;
+            // Sem rede ou erro passageiro: tenta de novo; o servidor põe o texto da etapa se a IA não responder.
+            est.esperaPaciente = root.setTimeout(function () { est.esperaPaciente = 0; abrir(p.id); }, 3000);
+          });
+        }
+      } else if (n < total) {
+        var area = el('textarea', { classe: 'entrada provas-texto', id: 'provas-sim-texto', maxlength: '600', rows: '5',
           'aria-label': 'Sua resposta para a mensagem ' + (n + 1), placeholder: 'Escreva sua resposta…',
           oninput: function () { est.rascunho = area.value; },
           onpaste: function (ev) { ev.preventDefault(); avisar('Colar texto está desativado nesta prova. Escreva a sua resposta.'); },
@@ -477,11 +501,12 @@
             p.textos[String(n)] = texto.trim() ? texto : '(sem resposta)';
             est.rascunho = '';
             sincronizar(r.restante);
-            if (r.proxima) p.mensagens.push(r.proxima);
+            if (r.proxima && p.mensagens.length === n + 1) p.mensagens.push(r.proxima);
             telaSimulacao(r.restanteMensagem);
           }, function (e) {
             var x = e && e.resposta;
             if (x && x.jaRespondida) { est.rascunho = ''; abrir(p.id); return; }
+            if (x && x.pendente) { abrir(p.id); return; }
             if (x && (x.enviada || x.semAcesso)) { tratar(e); return; }
             enviando = false; botao.disabled = false;
             while (erroBox.firstChild) erroBox.removeChild(erroBox.firstChild);
@@ -489,6 +514,7 @@
           });
         };
         var tick = function () {
+          if (!est.prazoMsg) { relMsg.textContent = ''; return; }
           var r = Math.max(0, (est.prazoMsg - Date.now()) / 1000);
           relMsg.textContent = 'Responda em ' + formatarTempo(r);
           relMsg.classList.toggle('provas-relogio--fim', r < 30);
@@ -497,7 +523,7 @@
         corpo.push(el('div', { classe: 'provas-sim-resposta' }, [
           el('div', { classe: 'provas-sim-topo' }, [el('small', { texto: 'Mensagem ' + (n + 1) + ' de ' + total }), relMsg]),
           area,
-          el('small', { classe: 'campo__ajuda', texto: 'Colar texto está desativado.' }),
+          el('small', { classe: 'campo__ajuda', texto: 'Até 600 letras. Colar texto está desativado.' }),
           botao
         ]));
         tick();

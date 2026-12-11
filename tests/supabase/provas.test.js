@@ -61,9 +61,10 @@ test.before(async () => {
     await db.query(ler('20261210120000_provas_presenciais'));
     await db.query(ler('20261211120000_provas_recepcao'));
     await db.query(ler('20261212120000_provas_simulacao_julgamento'));
+    await db.query(ler('20261213120000_provas_paciente_ia'));
     // Roteiro e situações fictícios (os reais ficam só no banco de produção).
-    await db.query(`update public.provas_modelos set mensagens = '[{"cenario":"C1","texto":"m1"},{"cenario":"C1","texto":"m2"},
-      {"cenario":"C2","texto":"m3"},{"cenario":"C2","texto":"m4"}]' where id = 'simulacao'`);
+    await db.query(`update public.provas_modelos set mensagens = '[{"cenario":"C1","texto":"m1","persona":"P1","etapa":"e1"},
+      {"cenario":"C1","texto":"m2","etapa":"e2"},{"cenario":"C2","texto":"m3","persona":"P2","etapa":"e3"},{"cenario":"C2","texto":"m4","etapa":"e4"}]' where id = 'simulacao'`);
     await db.query(`insert into public.provas_questoes (modelo_id, ordem, enunciado, alternativas, correta, pior) values
       ('julgamento', 0, 'Situação fictícia 1', '["a","b","c","d"]', 0, 3),
       ('julgamento', 1, 'Situação fictícia 2', '["a","b","c","d"]', 2, 1)`);
@@ -235,21 +236,48 @@ test('simulação: uma mensagem por vez, 2 min por resposta no servidor; julgame
   assert.deepEqual(pub.provas.map((p) => [p.id, p.questoes]), [['simulacao', 4], ['julgamento', 2]]);
 
   let ab = await rpc('anon', '', 'provas_abrir', [tk, 'simulacao']);
-  assert.equal(ab.prova.mensagens.length, 1, 'só a primeira mensagem: o roteiro não aparece antes');
+  assert.deepEqual(ab.prova.mensagens, [{ cenario: 'C1', texto: 'm1' }], 'só a primeira mensagem; persona e etapas não saem');
+  assert.ok(!JSON.stringify(ab).includes('P1') && !JSON.stringify(ab).includes('"e2"'));
   assert.ok(ab.prova.restanteMensagem > 110 && ab.prova.restanteMensagem <= 120);
+  assert.equal(ab.prova.pendente, false);
   assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 1, null, 'x'])).erro, 'Responda a mensagem atual primeiro.');
+  assert.match((await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 0, null, 'x'.repeat(601)])).erro, /600 letras/);
   let r = await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 0, null, 'Bom dia, Renata!']);
-  assert.deepEqual(r.proxima, { cenario: 'C1', texto: 'm2' });
-  assert.equal(r.restanteMensagem, 120);
+  assert.equal(r.proxima, null, 'a 2ª mensagem do cenário é escrita pela paciente (IA)');
+  assert.equal(r.pendente, true);
+  assert.equal(r.restanteMensagem, null, 'o relógio da resposta só começa quando a mensagem chega');
   assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 0, null, 'de novo'])).jaRespondida, true);
-  // Passaram 5 min desde a última resposta: a mensagem 2 e a 3 ficam "sem resposta" e a conversa segue na 4.
-  await db.query("update public.provas_respostas set atualizado_em = now() - interval '5 minutes' where modelo_id = 'simulacao'");
+  assert.equal((await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 1, null, 'antes'])).pendente, true);
+  // Contexto e gravação da paciente: só a função (service_role); a candidata não lê etapas nem grava falas.
+  await assert.rejects(rpc('anon', '', 'provas_paciente_contexto', [tk, 'simulacao', 1]), /permission denied/);
+  await assert.rejects(rpc('anon', '', 'provas_paciente_gravar', [tk, 'simulacao', 1, 'fala falsa', 'ia']), /permission denied/);
+  await assert.rejects(rpc('authenticated', OUTRO, 'provas_paciente_gravar', [tk, 'simulacao', 1, 'fala falsa', 'ia']), /permission denied/);
+  assert.match((await rpc('service_role', '', 'provas_paciente_contexto', ['0'.repeat(64), 'simulacao', 1])).erro, /Acesso não encontrado/);
+  const ctx = await rpc('service_role', '', 'provas_paciente_contexto', [tk, 'simulacao', 1]);
+  assert.deepEqual([ctx.persona, ctx.etapa, ctx.fixa, ctx.etapaNumero, ctx.cenario], ['P1', 'e2', 'm2', 2, 'C1']);
+  assert.deepEqual(ctx.historico, [{ paciente: 'm1', candidata: 'Bom dia, Renata!' }]);
+  assert.equal((await rpc('service_role', '', 'provas_paciente_contexto', [tk, 'simulacao', 2])).erro, 'Mensagem fora de ordem.');
+  const g = await rpc('service_role', '', 'provas_paciente_gravar', [tk, 'simulacao', 1, '  Oi? Ainda estou esperando.  ', 'ia']);
+  assert.deepEqual(g.mensagem, { cenario: 'C1', texto: 'Oi? Ainda estou esperando.' });
+  assert.ok(g.restanteMensagem > 110 && g.restanteMensagem <= 120);
+  assert.equal((await rpc('service_role', '', 'provas_paciente_gravar', [tk, 'simulacao', 1, 'outra', 'ia'])).mensagem.texto,
+    'Oi? Ainda estou esperando.', 'vale a primeira fala gravada');
+  assert.equal((await rpc('service_role', '', 'provas_paciente_contexto', [tk, 'simulacao', 1])).pronta.texto, 'Oi? Ainda estou esperando.');
   ab = await rpc('anon', '', 'provas_abrir', [tk, 'simulacao']);
-  assert.equal(ab.prova.mensagens.length, 4);
+  assert.deepEqual(ab.prova.mensagens.map((m) => m.texto), ['m1', 'Oi? Ainda estou esperando.']);
+  // Passaram 6 min: a mensagem 2 e a 3 ficam "sem resposta"; a 3ª abre o cenário 2 (fixa) e a 4ª, sem IA por mais de
+  // 30 s, chega com o texto fixo da etapa. A prova nunca trava.
+  await db.query("update public.provas_respostas set atualizado_em = now() - interval '6 minutes' where modelo_id = 'simulacao'");
+  await db.query("update public.provas_simulacao_msgs set criado_em = now() - interval '6 minutes' where modelo_id = 'simulacao'");
+  ab = await rpc('anon', '', 'provas_abrir', [tk, 'simulacao']);
+  assert.deepEqual(ab.prova.mensagens.map((m) => m.texto), ['m1', 'Oi? Ainda estou esperando.', 'm3', 'm4']);
   assert.match(ab.prova.textos['1'], /sem resposta/);
   assert.match(ab.prova.textos['2'], /sem resposta/);
+  assert.equal(ab.prova.pendente, false);
+  assert.ok(ab.prova.restanteMensagem > 0);
   r = await rpc('anon', '', 'provas_responder', [tk, 'simulacao', 3, null, '   ']);
   assert.equal(r.proxima, null);
+  assert.equal(r.pendente, false);
   assert.equal((await rpc('anon', '', 'provas_finalizar', [tk, 'simulacao'])).ok, true);
 
   ab = await rpc('anon', '', 'provas_abrir', [tk, 'julgamento']);
@@ -272,6 +300,7 @@ test('simulação: uma mensagem por vez, 2 min por resposta no servidor; julgame
   assert.deepEqual(det.questoes.map((q) => [q.correta, q.resposta, q.pior, q.respostaPior]), [[0, 0, 3, 3], [2, 2, 1, null]]);
   const ds = await rpc('authenticated', ADMIN, 'provas_detalhe', [tent.id, 'simulacao']);
   assert.equal(ds.modelo.mensagens.length, 4);
+  assert.deepEqual(ds.conversa.map((c) => [c.questao, c.origem]), [[0, 'fixa'], [1, 'ia'], [2, 'fixa'], [3, 'fixa']]);
   assert.equal(ds.textos['0'], 'Bom dia, Renata!');
   assert.equal(ds.textos['3'], '(sem resposta)');
   assert.deepEqual(ds.modelo.criterios, ['Calma e autocontrole', 'Empatia e acolhimento', 'Responsabilidade', 'Solução e encaminhamento',
@@ -288,11 +317,12 @@ test('migração idempotente: rodar de novo não dá erro nem duplica o catálog
   await db.query(ler('20261210120000_provas_presenciais'));
   await db.query(ler('20261211120000_provas_recepcao'));
   await db.query(ler('20261212120000_provas_simulacao_julgamento'));
+  await db.query(ler('20261213120000_provas_paciente_ia'));
   assert.equal((await db.query('select count(*)::int as n from public.provas_modelos')).rows[0].n, 12);
   const ativos = (await db.query('select id, minutos from public.provas_modelos where ativo order by ordem')).rows;
   assert.deepEqual(ativos.map((m) => m.id), ['simulacao', 'julgamento', 'recepcao', 'portugues', 'matematica', 'informatica', 'whatsapp',
     'redacao', 'disc'], 'Excel, Conhecimentos gerais e Inteligência emocional desativados (nada apagado)');
-  assert.deepEqual(ativos.slice(0, 6).map((m) => m.minutos), [16, 10, 8, 8, 8, 8]);
+  assert.deepEqual(ativos.slice(0, 6).map((m) => m.minutos), [20, 10, 8, 8, 8, 8]);
   assert.equal((await db.query("select jsonb_array_length(mensagens) n from public.provas_modelos where id = 'simulacao'")).rows[0].n, 4,
     'rodar de novo não apaga o roteiro');
   const crit = (await db.query("select criterios from public.provas_modelos where id = 'redacao'")).rows[0].criterios;

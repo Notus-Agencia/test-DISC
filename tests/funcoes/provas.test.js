@@ -97,6 +97,11 @@ test('simulação: conversa por cenário, critérios com evidência, sem orienta
   assert.match(t, /"evidencia"/);
   assert.match(p.system, /idade, sexo, aparência ou caligrafia/);
   assert.throws(() => montarPedidoIA({ modelo: det.modelo, textos: {} }), /simulação ainda está vazia/);
+  // A paciente é IA: a correção lê o que ela de fato escreveu (conversa), não o texto da etapa.
+  const t2 = montarPedidoIA({ ...det, conversa: [{ questao: 0, texto: 'Estou esperando há 40 min!' }, { questao: 1, texto: 'E aí? Quero desconto JÁ.' }] }).content[0].text;
+  assert.match(t2, /Paciente: E aí\? Quero desconto JÁ\./);
+  assert.ok(!t2.includes('Paciente: Quero desconto.'));
+  assert.match(t2, /interpretada por IA/);
   const r = lerRespostaIA('{"nota": 7, "criterios": [{"nome": "Calma e autocontrole", "nota": 8, "motivo": "ok", "evidencia": "Peço desculpas"}]}');
   assert.equal(r.criterios[0].evidencia, 'Peço desculpas');
 });

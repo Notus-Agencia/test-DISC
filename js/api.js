@@ -394,6 +394,7 @@
     provasEstado: soSupabase,
     provasAbrir: soSupabase,
     provasResponder: soSupabase,
+    provasPaciente: soSupabase,
     provasEnviarFoto: soSupabase,
     provasFinalizar: soSupabase,
     provasModelos: soSupabase,
@@ -434,7 +435,7 @@
     'climaDesidentificar', 'climaRenovarConvite', 'climaColaboradoresDados', 'climaSalvarColaborador',
     'f360Publica', 'f360Enviar', 'f360ApagarResposta', 'f360Listar', 'f360CriarCiclo', 'f360Encerrar', 'f360Recalcular', 'f360Comentarios',
     'f360Moderar', 'f360SalvarDevolutiva', 'f360GerarRelatorio', 'f360GerarConsolidado', 'f360ExcluirCiclo', 'f360ApagarBrutas',
-    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasEnviarFoto', 'provasFinalizar',
+    'provasSessaoPublica', 'provasEntrar', 'provasEstado', 'provasAbrir', 'provasResponder', 'provasPaciente', 'provasEnviarFoto', 'provasFinalizar',
     'provasModelos', 'provasCriarSessao', 'provasListarSessoes', 'provasSessaoStatus', 'provasExcluirSessao', 'provasPainel',
     'provasDetalhe', 'provasAjustarNota', 'provasCorrigirIA'];
 

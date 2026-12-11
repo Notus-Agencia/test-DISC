@@ -50,3 +50,8 @@ verify_jwt = false
 # nas RPCs e o banco confere public.e_admin(). Segredo: ANTHROPIC_API_KEY (cadastrado pelo dono no painel do Supabase).
 [functions.provas-corrigir]
 verify_jwt = false
+
+# Provas presenciais: provas-paciente escreve a próxima mensagem da paciente (IA) na simulação. A tela da candidata chama
+# sem login; o token da tentativa é conferido no banco por RPCs que só a service_role executa. Sem ANTHROPIC_API_KEY: texto fixo da etapa.
+[functions.provas-paciente]
+verify_jwt = false

@@ -74,10 +74,16 @@ test.describe('Provas presenciais', () => {
       a.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     });
     await expect(page.locator('#provas-sim-texto')).toHaveValue('');
-    await page.fill('#provas-sim-texto', 'Bom dia! Já vou verificar para você.');
+    await expect(page.locator('#provas-sim-texto')).toHaveAttribute('maxlength', '600');
+    await page.fill('#provas-sim-texto', 'Bom dia! Peço desculpas pela espera, já vou verificar para você.');
     await page.click('[data-acao="responder"]');
     await expect(page.locator('.provas-balao--eu')).toHaveCount(1);
-    await expect(page.locator('.provas-chat .provas-balao:not(.provas-balao--eu)')).toHaveCount(2);
+    // A paciente (IA; na prévia, uma imitação) escreve a próxima: "digitando…" até chegar, sem campo de resposta.
+    await expect(page.locator('#provas-digitando')).toHaveCount(0);
+    const paciente = page.locator('.provas-chat .provas-balao:not(.provas-balao--eu)');
+    await expect(paciente).toHaveCount(2);
+    await expect(paciente.nth(1)).toContainText('obrigada', { ignoreCase: true });
+    await expect(page.locator('#provas-relogio-msg')).toHaveText(/^Responda em [12]:\d\d$/);
     for (let k = 1; k < 4; k++) {
       await page.fill('#provas-sim-texto', 'Resposta ' + k);
       await page.click('[data-acao="responder"]');

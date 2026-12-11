@@ -98,6 +98,11 @@
 .provas-balao--eu {
   justify-self: end; border-radius: 16px 4px 16px 16px; background: rgba(243, 68, 5, .08); white-space: pre-wrap;
 }
+.provas-digitando { color: var(--suave); font-style: italic; }
+@media (prefers-reduced-motion: no-preference) {
+  .provas-digitando span { animation: provas-pisca 1.4s ease-in-out infinite; }
+}
+@keyframes provas-pisca { 50% { opacity: .45; } }
 .provas-sim-resposta { display: grid; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--linha); }
 .provas-sim-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--suave); }
 .provas-sim-resposta .provas-texto { min-height: 110px; }

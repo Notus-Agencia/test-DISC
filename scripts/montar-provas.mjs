@@ -9,7 +9,9 @@
 //   import { validarBanco, gerarSql } from './montar-provas.mjs'
 //
 // Formato: { provas: { <modelo>: { nome?, fonte?, questoes: [{ enunciado, alternativas: [4 textos], correta: 0–3, conta?,
-//            pior?, justificativa? }] } }, roteiros?: { simulacao: { mensagens: [{ cenario, texto }] } } }
+//            pior?, justificativa? }] } }, roteiros?: { simulacao: { mensagens: [{ cenario, texto, etapa?, persona? }] } } }
+//   texto = mensagem fixa da etapa (a 1ª de cada cenário sai sempre ela; nas outras é a reserva se a IA falhar);
+//   etapa = o que a paciente (IA) TEM de fazer naquela mensagem; persona = quem é a paciente (na 1ª do cenário).
 // (conta e justificativa ficam só na cópia privada; não vão para o banco. Em "julgamento", correta = a MAIS eficaz e
 //  pior = a MENOS eficaz, obrigatória e diferente da correta.)
 // Modelos aceitos: julgamento, recepcao, portugues, matematica, informatica (e emocional, desativada em
@@ -48,6 +50,9 @@ export function validarBanco(banco) {
     ms.forEach((m, i) => {
       if (!m || typeof m.texto !== 'string' || !m.texto.trim() || m.texto.length > 600) erros.push('simulacao #' + (i + 1) + ': texto de 1 a 600 letras');
       if (!m || typeof m.cenario !== 'string' || !m.cenario.trim() || m.cenario.length > 200) erros.push('simulacao #' + (i + 1) + ': cenário de 1 a 200 letras');
+      for (const k of ['etapa', 'persona']) {
+        if (m && m[k] != null && (typeof m[k] !== 'string' || m[k].length > 1000)) erros.push('simulacao #' + (i + 1) + ': ' + k + ' até 1000 letras');
+      }
     });
   }
   return erros;
@@ -69,7 +74,12 @@ export function gerarSql(banco) {
   }
   const rot = banco.roteiros && banco.roteiros.simulacao;
   if (rot) {
-    const ms = rot.mensagens.map((m) => ({ cenario: m.cenario.trim(), texto: m.texto.trim() }));
+    const ms = rot.mensagens.map((m) => {
+      const o = { cenario: m.cenario.trim(), texto: m.texto.trim() };
+      if (m.etapa && m.etapa.trim()) o.etapa = m.etapa.trim();
+      if (m.persona && m.persona.trim()) o.persona = m.persona.trim();
+      return o;
+    });
     linhas.push("update public.provas_modelos set mensagens = " + lit(JSON.stringify(ms)) + "::jsonb where id = 'simulacao';");
   }
   linhas.push('commit;');

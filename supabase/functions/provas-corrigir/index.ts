@@ -276,17 +276,20 @@ function montarPedidoIA(det) {
     const msgs = Array.isArray(m.mensagens) ? m.mensagens : [];
     const textos = (det && det.textos) || {};
     if (!msgs.some((_, k) => String(textos[k] || '').trim())) throw new Error('A conversa da simulação ainda está vazia.');
+    // A paciente é uma IA que reage às respostas: vale o que ela de fato escreveu (det.conversa); sem isso, o texto da etapa.
+    const falas = {};
+    (Array.isArray(det.conversa) ? det.conversa : []).forEach((c) => { if (c && c.questao != null) falas[c.questao] = String(c.texto || ''); });
     let cenario = '';
     const corpo = msgs.map((msg, k) => {
       const c = msg && typeof msg === 'object' ? String(msg.cenario || '') : '';
-      const t = msg && typeof msg === 'object' ? String(msg.texto || '') : String(msg);
+      const t = falas[k] != null ? falas[k] : (msg && typeof msg === 'object' ? String(msg.texto || '') : String(msg));
       const cab = c && c !== cenario ? (cenario = c, '\n### ' + c + '\n') : '';
       return cab + 'Paciente: ' + t + '\nCandidata: <<<' + (String(textos[k] || '').trim() || '(em branco)') + '>>>';
     }).join('\n');
     return {
       system: PROVAS_REGRA,
-      content: [{ type: 'text', text: 'Prova: simulação de conversa no WhatsApp da clínica (roteiro fixo, igual para todas; a paciente ' +
-        'fica mais difícil a cada mensagem; cada resposta tinha até 2 minutos e colar texto estava bloqueado).\n' + corpo +
+      content: [{ type: 'text', text: 'Prova: simulação de conversa no WhatsApp da clínica (a paciente é interpretada por IA, passa pelas mesmas ' +
+        'etapas com todas as candidatas e fica mais difícil a cada mensagem; cada resposta tinha até 2 minutos e colar texto estava bloqueado).\n' + corpo +
         '\n\nCritérios (nota de 0 a 10 cada): ' + criterios.join('; ') + '.\n' +
         'Como avaliar: Calma e autocontrole = não revida, não se defende, mantém o tom mesmo com grosseria. ' +
         'Empatia e acolhimento = reconhece o sentimento da paciente. ' +
