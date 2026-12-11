@@ -2214,10 +2214,10 @@
       var c = novoCartao({ id: 'ia', nome: 'IA (opcional, melhorar textos)', serve: 'Botão "Melhorar textos com IA" no editor do relatório.' });
       if (semServidor) { c.status = 'erro'; c.erro = avisoServidor; cartao(c); return; }
       c.linhas.push('ANTHROPIC_API_KEY: ' + textoSimNao(sg.ANTHROPIC_API_KEY));
-      var passos = ['É opcional: sem a chave o painel funciona, só sem o botão de IA.',
-        'Em console.anthropic.com: API Keys → Create Key → copie (começa com sk-ant-).', PASSO_SECRETS,
-        'Name: ANTHROPIC_API_KEY — Value: a chave.', PASSO_TESTAR];
+      var passos = ['Em console.anthropic.com: API Keys → Create Key → copie (começa com sk-ant-).',
+        'Clique em "Trocar a chave" aqui embaixo e cole. Em até 2 minutos o servidor aplica (Bernardo e provas).', PASSO_TESTAR];
       c.verificado = 'Presença do segredo.';
+      c.acoes = ['testar', 'trocar-chave'];
       if (!sg.ANTHROPIC_API_KEY) { c.status = 'nao_configurado'; c.passos = passos; }
       else if (usarTeste(c, 'ia')) { c.status = testes.ia.sucesso ? 'ok' : 'erro'; if (c.status === 'erro') c.passos = passos; }
       else c.status = 'pendente';
@@ -9193,6 +9193,7 @@
   }
   function acaoCartao(id, acao) {
     var cx = estado.cx;
+    if (acao === 'trocar-chave') return janelaTrocarChave();
     if (acao === 'link') return comTestando([id], rodarTeste('infinitepay.link'));
     if (acao === 'email') return comTestando([id], rodarTeste('email'));
     if (acao === 'stripe-pagar') return pagamentoTesteStripe();
@@ -9211,7 +9212,65 @@
   }
 
   var ROTULOS_ACAO = { testar: 'Testar', link: 'Gerar link de teste (R$ 1,00)', verificar: 'Verificar pagamento de teste', email: 'Enviar e-mail de teste para mim',
-    'stripe-pagar': 'Gerar pagamento de teste (R$ 1,00)', 'stripe-verificar': 'Verificar pagamento de teste' };
+    'stripe-pagar': 'Gerar pagamento de teste (R$ 1,00)', 'stripe-verificar': 'Verificar pagamento de teste', 'trocar-chave': 'Trocar a chave' };
+
+  // Troca da chave da IA (dono, 11/12/2026): o painel só entrega a chave ao banco (função chave_pedir, só admin);
+  // um script na VPS aplica, apaga do banco e devolve o estado. A chave nunca volta para a tela.
+  var FORMATO_CHAVE_IA = /^sk-ant-[A-Za-z0-9_-]{20,250}$/;
+  function rpcChave(nome, args) {
+    return Promise.resolve(root.DISC_API.sessaoAtual()).then(function (s) {
+      if (!s || !s.token) throw new Error('Sessão expirada. Entre de novo.');
+      return root.fetch(String(CONFIG.SUPABASE_URL).replace(/\/+$/, '') + '/rest/v1/rpc/' + nome, {
+        method: 'POST', body: JSON.stringify(args || {}),
+        headers: { apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + s.token, 'Content-Type': 'application/json' }
+      });
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok || !j || j.ok !== true) throw new Error((j && (j.erro || j.message)) || 'O servidor recusou o pedido.');
+        return j;
+      });
+    });
+  }
+  function esperarTrocaChave(id, andamento) {
+    var limite = Date.now() + 180000;
+    return new Promise(function (resolver, rejeitar) {
+      (function olhar() {
+        rpcChave('chave_estado', { p_id: id }).then(function (r) {
+          if (r.estado === 'aplicada') return resolver(r);
+          if (r.estado === 'recusada' || r.estado === 'erro') return rejeitar(new Error(r.mensagem || 'O servidor não aplicou a chave.'));
+          if (Date.now() > limite) return rejeitar(new Error('O servidor ainda não aplicou. Daqui a alguns minutos, clique em "Testar".'));
+          andamento.textContent = r.estado === 'aplicando' ? 'Testando a chave e reiniciando o Bernardo e as provas…' : 'Chave entregue. Esperando o servidor (até 2 minutos)…';
+          setTimeout(olhar, 5000);
+        }, rejeitar);
+      })();
+    });
+  }
+  function janelaTrocarChave() {
+    var andamento = el('p', { classe: 'texto-medio t-corpo', id: 'troca-chave-andamento', role: 'status', 'aria-live': 'polite' });
+    abrirJanela({
+      id: 'janela-trocar-chave',
+      titulo: 'Trocar a chave da IA',
+      texto: 'Cole a chave nova da Anthropic. Ela vai direto para o cofre do servidor e some daqui: depois de salva, ninguém consegue ver, nem neste painel.',
+      corpo: [
+        campoCom('troca-chave', 'Chave nova (começa com sk-ant-)', '', { type: 'password', autocomplete: 'off', spellcheck: 'false', maxlength: 300, placeholder: 'sk-ant-…' }),
+        andamento
+      ],
+      botao: 'Salvar chave nova',
+      aoConfirmar: function () {
+        var campo = $('troca-chave');
+        var chave = campo.value.replace(/\s+/g, '');
+        if (!FORMATO_CHAVE_IA.test(chave)) throw new Error('Isso não parece uma chave da Anthropic: ela começa com sk-ant-.');
+        campo.value = '';
+        andamento.textContent = 'Enviando…';
+        var pedido = rpcChave('chave_pedir', { p_servico: 'ia', p_chave: chave });
+        chave = '';
+        return pedido.then(function (r) { return esperarTrocaChave(r.id, andamento); }).then(function () {
+          avisar('Chave nova da IA funcionando no Bernardo e nas provas.', 'ok');
+          setTimeout(function () { testarCartao('ia'); }, 0);
+        }, function (e) { andamento.textContent = ''; throw e; });
+      }
+    });
+  }
 
   // Pagamento de teste do Stripe: cria o pedido de teste + PaymentIntent (R$ 1,00) e abre uma janela com o Payment Element
   // para pagar de verdade aqui mesmo. Aprovado -> confere no servidor (stripe.verificar) e mostra no cartão.
